@@ -1,0 +1,36 @@
+{
+  "run_id": "p20-s42-2026-12-14",
+  "synthea": {
+    "version": "v4.0.0",
+    "jar_sha256": "ed43c20ad40ba5c3bc724503a5af032715fe3c491620b766148e7c2361e6ecc1",
+    "patients": 20,
+    "seed": 42,
+    "properties": "exporter.baseDirectory = ./output/\nexporter.ccda.export = true\nexporter.fhir.export = false\nexporter.fhir_stu3.export = false\nexporter.fhir_dstu2.export = false\nexporter.hospital.fhir.export = false\nexporter.practitioner.fhir.export = false\nexporter.csv.export = false\nexporter.years_of_history = 0\ngenerate.only_alive_patients = false\n"
+  },
+  "package_commits": {
+    "p20-published-177f1be": "177f1be",
+    "p20-speedups-c080e20": "c080e20",
+    "p20-all-fixes-2432839": "2432839"
+  },
+  "suite_commit": "c3ff71c",
+  "machine": {
+    "os": "Darwin 27.2.0",
+    "cpu": "Apple M3",
+    "cores": "8",
+    "python": "3.14.6"
+  },
+  "assets": {
+    "padded.tar.xz": {
+      "bytes": 5402676,
+      "sha256": "69978118a1e7954916b37bca33593530de4a4a4e8839005785e8d0722d7b079f"
+    },
+    "raw.tar.xz": {
+      "bytes": 4911068,
+      "sha256": "eb9cae5917bf21fcb24b141f7abc8e1edc87d895f0c85c54353b430b92dbd6c4"
+    },
+    "rows.tar.xz": {
+      "bytes": 2589772,
+      "sha256": "9888a9eaef69f7a050807cb177a0edada6f98518e894fbe121049b80b4a774e0"
+    }
+  }
+}
