@@ -32,6 +32,7 @@ Settings, overridable on the command line:
 | `PATIENTS` | 20 | Synthea patients; aged 70-95 with full history, about 9 MB of C-CDA each before padding |
 | `SEED` | 42 | Synthea seed; the same seed and count give the same documents |
 | `SHARES` | 0,0.3,0.5 | narrative shares for `narrative`; 0 means Synthea's own |
+| `PAD` | 0.25 | narrative share of the padded documents that `parse-split`, `step1` and `variants` convert |
 | `SRC` | `~/git_projects/tislab-clad/CCDA_OMOP_Conversion_Package/src` | the conversion package's `src` folder |
 | `SLIM` | `~/git/_to_delete/concept_slim.tsv` | concept extract (see Vocabulary) |
 | `GO` | (unset) | path to a `ccda2omop` binary, timed alongside Python in `narrative` |

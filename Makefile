@@ -14,6 +14,7 @@ PATIENTS ?= 20
 SEED     ?= 42
 AGES     ?= 70-95
 SHARES   ?= 0,0.3,0.5
+PAD      ?= 0.25
 LABEL    ?= p$(PATIENTS)
 SRC      ?= $(HOME)/git_projects/tislab-clad/CCDA_OMOP_Conversion_Package/src
 SLIM     ?= $(HOME)/git/_to_delete/concept_slim.tsv
@@ -26,7 +27,7 @@ PKG_ROOT ?= $(HOME)/git_projects/tislab-clad
 VARIANT_PKGS ?= $(PKG_ROOT)/ccda-pkg-bench-published-177f1be $(PKG_ROOT)/ccda-pkg-bench-speedups-c080e20 $(PKG_ROOT)/ccda-pkg-bench-all-fixes-2432839
 
 RAW     = data/raw_p$(PATIENTS)_s$(SEED)
-PADDED  = $(RAW)_n0.5
+PADDED  = $(RAW)_n$(PAD)
 CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
@@ -49,7 +50,7 @@ $(CONCEPT): $(RAW)
 	else echo "no concept extract at $(SLIM): experiments will use synthetic maps"; touch $(CONCEPT); fi
 
 $(PADDED): $(RAW)
-	$(PY) scripts/pad_narrative.py $(RAW) $(PADDED) --share 0.5
+	$(PY) scripts/pad_narrative.py $(RAW) $(PADDED) --share $(PAD)
 
 data: $(RAW) $(CONCEPT) $(PADDED)
 
