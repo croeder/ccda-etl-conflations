@@ -7,6 +7,11 @@ CONCEPT.csv the maps are synthetic, with domains guessed by code system."""
 import glob, os, re, sys, types
 from collections import defaultdict
 
+# The package overlays user_mappings on its configurations when git, run in the caller's
+# working directory, reports a branch other than main or master. Block the import so every
+# run uses the package's own configurations, whatever branch the suite is on.
+sys.modules['user_mappings'] = None
+
 DOC_RE = re.compile(r'(<ClinicalDocument.*?</ClinicalDocument>)', re.DOTALL)
 V2O = {'SNOMED': '2.16.840.1.113883.6.96', 'RxNorm': '2.16.840.1.113883.6.88', 'LOINC': '2.16.840.1.113883.6.1',
        'ICD10CM': '2.16.840.1.113883.6.90', 'ICD9CM': '2.16.840.1.113883.6.103', 'CPT4': '2.16.840.1.113883.6.12',
