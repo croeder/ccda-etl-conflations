@@ -4,5 +4,5 @@ output/
 synthea-with-dependencies.jar
 __pycache__/
 results/stderr.log
-results/*.csv
-results/REPORT.md
+# run archives go to GitHub Releases (scripts/pack_run.py), not into git
+runs/*/assets/

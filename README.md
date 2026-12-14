@@ -37,7 +37,7 @@ Settings, overridable on the command line:
 | `GO` | (unset) | path to a `ccda2omop` binary, timed alongside Python in `narrative` |
 | `CORES` | all | cores for `step1` |
 
-Results accumulate in `results/*.csv`. Every row carries the host, OS, CPU, core count, Python version and the conversion package's commit, so runs from different machines can sit in one file.
+Results accumulate in `results/*.csv`. `scripts/pack_run.py` saves a run: its table and a manifest under `runs/<run-id>/`, and its documents and records as archives attached to a GitHub release of the same name (the concept extract is never packed). Every row carries a machine description (CPU and cores, not the host name), OS, CPU, core count, Python version and the conversion package's commit, so runs from different machines can sit in one file.
 
 ## Inputs
 
@@ -66,6 +66,7 @@ awk -F'\t' 'BEGIN{OFS="\t"} NR>1 && $4 ~ /^(SNOMED|RxNorm|LOINC|ICD10CM|ICD9CM|C
 Makefile              targets above
 experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py
 lib/                  bench_common.py (package loading, maps, conversion), results.py (CSV with machine columns)
-scripts/              run_synthea.sh, pad_narrative.py, make_real_concept.py, report.py, size_report.py, combine_docs.py
+scripts/              run_synthea.sh, pad_narrative.py, make_real_concept.py, report.py, size_report.py, combine_docs.py, pack_run.py
+runs/                 one folder per saved run: MANIFEST.json, parse_split.csv, SUMMARY.md
 results/              CSV output and REPORT.md
 ```

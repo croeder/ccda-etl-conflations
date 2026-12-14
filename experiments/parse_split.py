@@ -19,9 +19,14 @@ without, and compare conversion_s.
 Profiling slows the conversion, so stage shares come from the profiled run and the
 total from an unprofiled run.
 
+With --rows-out, the records from the profiled run are written as compressed JSON lines,
+one {"file", "config", "record"} object per line, so runs on different package versions
+can be compared record by record. Writing happens after profiling stops.
+
 usage: python3 experiments/parse_split.py --src <package src> --xml <dir> [--concept CONCEPT.csv] [--label name]
+            [--rows-out rows.jsonl.xz]
 """
-import argparse, cProfile, os, pstats, sys, time
+import argparse, cProfile, json, lzma, os, pstats, sys, time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib'))
 import bench_common as bc
@@ -32,6 +37,7 @@ ap.add_argument('--src', required=True)
 ap.add_argument('--xml', required=True)
 ap.add_argument('--concept')
 ap.add_argument('--label', default='')
+ap.add_argument('--rows-out', help='write every record to this .jsonl.xz file')
 ap.add_argument('--no-typeguard', action='store_true', help='replace runtime type checking with a no-op before loading the package')
 a = ap.parse_args()
 if a.no_typeguard:
@@ -59,6 +65,7 @@ def stage_of(filename, funcname):
 
 
 rows = []
+rows_out = lzma.open(a.rows_out, 'wt', encoding='utf-8') if a.rows_out else None
 for f in files:
     text = bc.read_text(f)
     mb = len(text.encode('utf-8')) / 1e6
@@ -74,8 +81,13 @@ for f in files:
 
     prof = cProfile.Profile()
     prof.enable()
-    sum(1 for _ in bc.convert_text(LD, text, f, maps))
+    recs = list(bc.convert_text(LD, text, f, maps))
     prof.disable()
+    if rows_out:
+        for cfg, rec in recs:
+            rows_out.write(json.dumps({'file': os.path.basename(f), 'config': cfg, 'record': rec},
+                                      sort_keys=True, default=str) + '\n')
+    del recs
     st = pstats.Stats(prof)
     by = {'extraction': 0.0, 'mapping': 0.0, 'visit_reconcile': 0.0,
           'type_checking': 0.0, 'date_parsing': 0.0, 'other': 0.0}
@@ -91,6 +103,9 @@ for f in files:
           f"parse/convert {100 * row['xml_parse_share_of_conversion']:5.1f}%  "
           + '  '.join(f"{k} {100 * v / prof_total:4.1f}%" for k, v in by.items()), flush=True)
 
+if rows_out:
+    rows_out.close()
+    print('records:', a.rows_out)
 tot_parse = sum(r['xml_parse_only_s'] for r in rows); tot_conv = sum(r['conversion_s'] for r in rows)
 print(f"\nall {len(rows)} files: XML parse {tot_parse:.2f}s = {100 * tot_parse / tot_conv:.1f}% of conversion {tot_conv:.1f}s")
 print('results:', results.write('parse_split', rows, a.src))

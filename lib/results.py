@@ -27,7 +27,9 @@ def machine(src=None):
         pass
     return {
         'timestamp': datetime.datetime.now().isoformat(timespec='seconds'),
-        'host': platform.node(),
+        # a machine description, not the host name, so result files can be published;
+        # BENCH_HOST overrides it, e.g. to tell apart two machines of the same kind
+        'host': os.environ.get('BENCH_HOST') or f'{cpu}, {os.cpu_count()} cores',
         'os': f'{platform.system()} {platform.release()}',
         'cpu': cpu,
         'cores': os.cpu_count(),
