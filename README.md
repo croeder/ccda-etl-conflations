@@ -37,7 +37,7 @@ Settings, overridable on the command line:
 | `GO` | (unset) | path to a `ccda2omop` binary, timed alongside Python in `narrative` |
 | `CORES` | all | cores for `step1` |
 
-Results accumulate in `results/*.csv`. `scripts/pack_run.py` saves a run: its table and a manifest under `runs/<run-id>/`, and its documents and records as archives attached to a GitHub release of the same name (the concept extract is never packed). Every row carries a machine description (CPU and cores, not the host name), OS, CPU, core count, Python version and the conversion package's commit, so runs from different machines can sit in one file.
+`results/<experiment>.csv` holds the latest result for each configuration (input documents, package commit, machine, and the experiment's own settings, such as type checking): a new run of a configuration replaces its rows, and git keeps the earlier ones. `parse_split.py --repeats N` times each conversion N times within one result. `scripts/pack_run.py` saves a run: its table and a manifest under `runs/<run-id>/`, and its documents and records as archives attached to a GitHub release of the same name (the concept extract is never packed). Every row carries a machine description (CPU and cores, not the host name), OS, CPU, core count, Python version and the conversion package's commit, so runs from different machines can sit in one file.
 
 ## Inputs
 

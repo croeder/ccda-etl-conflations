@@ -68,11 +68,16 @@ with open(os.path.join(run_dir, 'parse_split.csv'), 'w', newline='') as f:
     w.writerows(rows)
 
 # per configuration (label without its -r<n> repeat suffix, and typeguard), total conversion per repeat
+# repeats are either inside one row (conversion_s_repeats) or, in older results, separate labels -r1, -r2, ...
 totals = {}
 for r in rows:
     config = (re.sub(r'-r\d+$', '', r['label']), r['typeguard'], r['package_commit'])
-    totals.setdefault(config, {}).setdefault(r['label'], 0.0)
-    totals[config][r['label']] += float(r['conversion_s'])
+    reps = r.get('conversion_s_repeats')
+    times = [float(x) for x in reps.split(';')] if reps else [float(r['conversion_s'])]
+    for i, x in enumerate(times):
+        rep = (r['label'], i)
+        totals.setdefault(config, {}).setdefault(rep, 0.0)
+        totals[config][rep] += x
 base = None
 lines = ['| Configuration | Type checking | Package commit | Repeats | Mean conversion (s) | Min | Max | Faster than first row |',
          '| --- | --- | --- | --- | --- | --- | --- | --- |']

@@ -247,4 +247,6 @@ if __name__ == '__main__':
         print(f'{v}: files={len(FILES)} MB={MB:.1f} cores={args.cores} batch={args.f_batch if v in "FG" else args.batch} '
               f'seconds={dt:.1f} MB/s={MB / dt:.2f} records={n}', flush=True)
     cols = ['variant', 'files', 'MB', 'cores_used', 'batch', 'seconds', 'MB_per_s', 'records']
-    print('results:', res.write('step1_spark_design', [dict(zip(cols, r)) for r in results], args.src))
+    inputs = os.path.basename(os.path.normpath(args.xml))
+    print('results:', res.write('step1_spark_design', [{'inputs': inputs, **dict(zip(cols, r))} for r in results], args.src,
+                                config=('inputs', 'variant', 'cores_used', 'batch')))

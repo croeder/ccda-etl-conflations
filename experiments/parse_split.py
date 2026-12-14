@@ -23,8 +23,12 @@ With --rows-out, the records from the profiled run are written as compressed JSO
 one {"file", "config", "record"} object per line, so runs on different package versions
 can be compared record by record. Writing happens after profiling stops.
 
+With --repeats N the unprofiled conversion is timed N times: conversion_s is the mean,
+and conversion_s_repeats lists each repeat's time, so totals over all files can be
+compared repeat by repeat.
+
 usage: python3 experiments/parse_split.py --src <package src> --xml <dir> [--concept CONCEPT.csv] [--label name]
-            [--rows-out rows.jsonl.xz]
+            [--repeats N] [--rows-out rows.jsonl.xz]
 """
 import argparse, cProfile, json, lzma, os, pstats, sys, time
 
@@ -37,6 +41,7 @@ ap.add_argument('--src', required=True)
 ap.add_argument('--xml', required=True)
 ap.add_argument('--concept')
 ap.add_argument('--label', default='')
+ap.add_argument('--repeats', type=int, default=1, help='time the unprofiled conversion this many times')
 ap.add_argument('--rows-out', help='write every record to this .jsonl.xz file')
 ap.add_argument('--no-typeguard', action='store_true', help='replace runtime type checking with a no-op before loading the package')
 a = ap.parse_args()
@@ -75,9 +80,12 @@ for f in files:
         etree.fromstring(m.group(1).encode('utf-8'))
     parse_s = time.perf_counter() - t
 
-    t = time.perf_counter()
-    n = sum(1 for _ in bc.convert_text(LD, text, f, maps))
-    total_s = time.perf_counter() - t
+    times = []
+    for _ in range(a.repeats):
+        t = time.perf_counter()
+        n = sum(1 for _ in bc.convert_text(LD, text, f, maps))
+        times.append(time.perf_counter() - t)
+    total_s = sum(times) / len(times)
 
     prof = cProfile.Profile()
     prof.enable()
@@ -94,8 +102,10 @@ for f in files:
     for (fn, ln, name), (cc, nc, tt, ct, callers) in st.stats.items():
         by[stage_of(fn, name)] += tt
     prof_total = sum(by.values()) or 1.0
-    row = {'label': a.label, 'typeguard': 'off' if a.no_typeguard else 'on', 'file': os.path.basename(f), 'MB': round(mb, 3), 'records': n,
+    row = {'label': a.label, 'inputs': os.path.basename(os.path.normpath(a.xml)),
+           'typeguard': 'off' if a.no_typeguard else 'on', 'file': os.path.basename(f), 'MB': round(mb, 3), 'records': n,
            'xml_parse_only_s': round(parse_s, 4), 'conversion_s': round(total_s, 3),
+           'repeats': a.repeats, 'conversion_s_repeats': ';'.join(f'{x:.3f}' for x in times),
            'xml_parse_share_of_conversion': round(parse_s / total_s, 4) if total_s else ''}
     row.update({f'{k}_share': round(v / prof_total, 4) for k, v in by.items()})
     rows.append(row)
@@ -108,4 +118,4 @@ if rows_out:
     print('records:', a.rows_out)
 tot_parse = sum(r['xml_parse_only_s'] for r in rows); tot_conv = sum(r['conversion_s'] for r in rows)
 print(f"\nall {len(rows)} files: XML parse {tot_parse:.2f}s = {100 * tot_parse / tot_conv:.1f}% of conversion {tot_conv:.1f}s")
-print('results:', results.write('parse_split', rows, a.src))
+print('results:', results.write('parse_split', rows, a.src, config=('inputs', 'typeguard')))

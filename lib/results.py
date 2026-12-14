@@ -1,5 +1,9 @@
 """Write experiment results as CSV rows that carry the machine and code versions
-they were measured with, so results from different machines can be compared."""
+they were measured with, so results from different machines can be compared.
+
+results/<experiment>.csv holds the latest result for each configuration, not a history:
+writing a configuration's rows replaces the rows already there for that configuration.
+git keeps the earlier versions."""
 import csv, datetime, os, platform, subprocess
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -38,19 +42,30 @@ def machine(src=None):
     }
 
 
-def write(experiment, rows, src=None):
-    """Append rows (dicts) to results/<experiment>.csv with machine columns added."""
+def write(experiment, rows, src=None, config=()):
+    """Write rows (dicts) to results/<experiment>.csv with machine columns added.
+
+    config names the row columns that, with the host and the package commit, identify a
+    configuration. Rows already in the file for a configuration in rows are replaced;
+    rows for other configurations are kept."""
     if not rows:
         return None
     m = machine(src)
+    new_rows = [{**r, **m} for r in rows]
+    key_cols = tuple(config) + ('host', 'package_commit')
+    key = lambda r: tuple(str(r.get(k, '')) for k in key_cols)
+    replaced = {key(r) for r in new_rows}
     path = os.path.join(ROOT, 'results', f'{experiment}.csv')
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fields = list(rows[0].keys()) + [k for k in m if k not in rows[0]]
-    new = not os.path.exists(path)
-    with open(path, 'a', newline='') as f:
+    old_rows, old_fields = [], []
+    if os.path.exists(path):
+        with open(path, newline='') as f:
+            rd = csv.DictReader(f)
+            old_fields = rd.fieldnames or []
+            old_rows = [r for r in rd if key(r) not in replaced]
+    fields = list(new_rows[0].keys()) + [k for k in old_fields if k not in new_rows[0]]
+    with open(path, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=fields, extrasaction='ignore')
-        if new:
-            w.writeheader()
-        for r in rows:
-            w.writerow({**r, **m})
+        w.writeheader()
+        w.writerows(old_rows + new_rows)
     return path

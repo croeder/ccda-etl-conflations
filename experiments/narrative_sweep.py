@@ -53,11 +53,11 @@ for share in [float(s) for s in a.shares.split(',')]:
                 shutil.copy(f, tin)
                 cmd = [a.go, '-input', tin, '-output', tout, '-workers', '1'] + (['-concept', a.concept] if a.concept else [])
                 t = time.perf_counter(); subprocess.run(cmd, capture_output=True); go_s = round(time.perf_counter() - t, 3)
-        row = {'label': a.label, 'target_share': share, 'file': os.path.basename(f), 'MB': round(mb, 3),
+        row = {'label': a.label, 'inputs': os.path.basename(os.path.normpath(a.raw)), 'target_share': share, 'file': os.path.basename(f), 'MB': round(mb, 3),
                'narrative_share': round(narrative_share(text), 3), 'records': n,
                'xml_parse_s': round(parse_s, 4), 'conversion_s': round(conv_s, 3), 'go_s': go_s}
         rows.append(row)
         print(f"share {share:4.2f}  {row['file'][:36]:36s} {mb:7.2f} MB  narrative {100 * row['narrative_share']:4.1f}%  "
               f"parse {parse_s:6.3f}s  convert {conv_s:7.2f}s  records {n}" + (f"  go {go_s}s" if a.go else ''), flush=True)
 
-print('results:', results.write('narrative_sweep', rows, a.src))
+print('results:', results.write('narrative_sweep', rows, a.src, config=('inputs', 'target_share')))
