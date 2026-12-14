@@ -1,0 +1,71 @@
+# ccda-etl-conflations
+
+Repeatable experiments that separate factors often run together when C-CDA to OMOP ETL performance is discussed. Each experiment changes one factor and holds the others fixed, on synthetic documents anyone can regenerate, so the results don't depend on access to a particular cluster or dataset.
+
+## The conflations
+
+| Conflation | Experiment | Held fixed | Reports | Status |
+| --- | --- | --- | --- | --- |
+| "Parsing" read as XML parsing, when the cost is extraction | `parse-split` | documents, rules, maps | XML parse time alone against conversion; profiled shares for extraction, mapping, visit reconciliation, type checking, date parsing | done |
+| Bytes taken as a measure of work | `narrative` | coded entries | parse and conversion time as narrative grows from Synthea's own to 30% and 50% of each file | done |
+| Compute confused with deployment | `step1` | data, code, cores | A multiprocessing, B Spark, C Spark with EAV pivot, D with per-batch rebuilds, E typed per-table outputs from a persisted RDD (the alternative to EAV) | done |
+| Architecture confused with storage access | `step2` | data, code, Spark design | local files against S3-style storage and added latency per request | planned |
+| Cluster size confused with effective parallelism | `step3` | everything but partitioning | wall time and task balance at few against many partitions | planned |
+| Upstream monthly releases read as monthly remapping | `vocab-release` | converted corpus | codes and rows changed between two OHDSI vocabulary bundles | planned |
+| Routing to another table read as loss | `routing` | documents, maps | per configuration: kept, rejected for domain, unmapped | planned |
+| Language confused with design | `language` | rules, as close to parity as possible | Python against Go on every experiment above | partly: `narrative` times Go when `GO=` is set |
+
+## Running
+
+```
+make all PATIENTS=20                # data, parse-split, narrative, step1, report
+make parse-split PATIENTS=5         # one experiment
+make report                         # results/REPORT.md from results/*.csv
+```
+
+Requirements: Java 17 or later (Synthea and Spark), Python 3.10 or later, network access the first time (Python packages and the Synthea jar). `make` creates `.venv` from `requirements.txt`.
+
+Settings, overridable on the command line:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `PATIENTS` | 20 | Synthea patients; aged 70-95 with full history, about 9 MB of C-CDA each before padding |
+| `SEED` | 42 | Synthea seed; the same seed and count give the same documents |
+| `SHARES` | 0,0.3,0.5 | narrative shares for `narrative`; 0 means Synthea's own |
+| `SRC` | `~/git_projects/tislab-clad/CCDA_OMOP_Conversion_Package/src` | the conversion package's `src` folder |
+| `SLIM` | `~/git/_to_delete/concept_slim.tsv` | concept extract (see Vocabulary) |
+| `GO` | (unset) | path to a `ccda2omop` binary, timed alongside Python in `narrative` |
+| `CORES` | all | cores for `step1` |
+
+Results accumulate in `results/*.csv`. Every row carries the host, OS, CPU, core count, Python version and the conversion package's commit, so runs from different machines can sit in one file.
+
+## Inputs
+
+**Documents.** Synthea (`synthea.properties`: C-CDA only, full history) with a fixed seed. `scripts/pad_narrative.py` enlarges each section's human-readable narrative by cloning that section's own narrative rows, without their `ID` attributes, leaving coded entries untouched. Synthea's narrative is about 15% of each file; EHR documents can carry roughly half.
+
+**Vocabulary.** The OHDSI vocabulary files can't be redistributed, so the suite reads a slim tab-separated extract of a `CONCEPT.csv` downloaded from Athena (columns: concept_id, domain_id, vocabulary_id, standard_concept, concept_code, invalid_reason). Without one, experiments fall back to synthetic maps with domains guessed by code system, and say so. With no `CONCEPT_RELATIONSHIP` loaded, non-standard codes keep their own domain.
+
+To make the extract from a full Athena `CONCEPT.csv`:
+
+```
+awk -F'\t' 'BEGIN{OFS="\t"} NR>1 && $4 ~ /^(SNOMED|RxNorm|LOINC|ICD10CM|ICD9CM|CPT4|HCPCS|CVX)$/ {print $1,$3,$4,$6,$7,$10}' CONCEPT.csv > concept_slim.tsv
+```
+
+**Code under test.** The CLAD `CCDA_OMOP_Conversion_Package` (tested at commit `177f1be`, 2026-03-27) and optionally the Go `ccda2omop_claude` converter (branch `python-parity`).
+
+## Caveats
+
+- Synthea documents stand in for size and structure, not for the content of HIE documents.
+- `parse-split` stage shares come from a profiled run, which slows the conversion; totals come from an unprofiled run. cProfile does not see lxml's compiled functions, so lxml time is counted in the Python function that called it.
+- `step1` batch size is set to give about 50 batches, the number of builds a 50,000-file production run needed at 1,000 files per build. Batches are therefore smaller than in production.
+- The package's import runs a `git` command; in Spark each Python worker repeats it.
+
+## Layout
+
+```
+Makefile              targets above
+experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py
+lib/                  bench_common.py (package loading, maps, conversion), results.py (CSV with machine columns)
+scripts/              run_synthea.sh, pad_narrative.py, make_real_concept.py, report.py, size_report.py, combine_docs.py
+results/              CSV output and REPORT.md
+```

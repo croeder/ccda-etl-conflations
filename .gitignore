@@ -1,0 +1,6 @@
+.venv/
+data/
+output/
+synthea-with-dependencies.jar
+__pycache__/
+results/stderr.log
