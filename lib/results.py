@@ -55,7 +55,8 @@ def write(experiment, rows, src=None, config=()):
     key_cols = tuple(config) + ('host', 'package_commit')
     key = lambda r: tuple(str(r.get(k, '')) for k in key_cols)
     replaced = {key(r) for r in new_rows}
-    path = os.path.join(ROOT, 'results', f'{experiment}.csv')
+    # RESULTS_DIR redirects results, e.g. for tests, away from the committed results/ folder
+    path = os.path.join(os.environ.get('RESULTS_DIR') or os.path.join(ROOT, 'results'), f'{experiment}.csv')
     os.makedirs(os.path.dirname(path), exist_ok=True)
     old_rows, old_fields = [], []
     if os.path.exists(path):
