@@ -41,7 +41,7 @@ Results accumulate in `results/*.csv`. Every row carries the host, OS, CPU, core
 
 ## Inputs
 
-**Documents.** Synthea (`synthea.properties`: C-CDA only, full history) with a fixed seed. `scripts/pad_narrative.py` enlarges each section's human-readable narrative by cloning that section's own narrative rows, without their `ID` attributes, leaving coded entries untouched. Synthea's narrative is about 15% of each file; EHR documents can carry roughly half.
+**Documents.** Synthea v4.0.0 (`synthea.properties`: C-CDA only, full history) with a fixed seed. `scripts/run_synthea.sh` downloads the release jar and checks its sha256, so the same seed and count give the same documents on any machine. `scripts/pad_narrative.py` enlarges each section's human-readable narrative by cloning that section's own narrative rows, without their `ID` attributes, leaving coded entries untouched. Synthea's narrative is about 15% of each file; EHR documents can carry roughly half.
 
 **Vocabulary.** The OHDSI vocabulary files can't be redistributed, so the suite reads a slim tab-separated extract of a `CONCEPT.csv` downloaded from Athena (columns: concept_id, domain_id, vocabulary_id, standard_concept, concept_code, invalid_reason). Without one, experiments fall back to synthetic maps with domains guessed by code system, and say so. With no `CONCEPT_RELATIONSHIP` loaded, non-standard codes keep their own domain.
 
