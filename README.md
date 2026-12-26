@@ -8,7 +8,7 @@ Repeatable experiments that separate factors often run together when C-CDA to OM
 | --- | --- | --- | --- | --- |
 | "Parsing" read as XML parsing, when the cost is extraction | `parse-split` | documents, rules, maps | XML parse time alone against conversion; profiled shares for extraction, mapping, visit reconciliation, type checking, date parsing | done |
 | Bytes taken as a measure of work | `narrative` | coded entries | parse and conversion time as narrative grows from Synthea's own to 30% and 50% of each file | done |
-| Compute confused with deployment | `step1` | data, code, cores | A multiprocessing, B Spark, C Spark with EAV pivot, D with per-batch rebuilds, E typed per-table outputs from a persisted RDD (the alternative to EAV), F is B with files picked in batches as production did, leaving each batch on one core, G is F with each batch repartitioned to one file per task (F and G run only with `--variants`) | done |
+| Compute confused with deployment | `step1` | data, code, cores | wall time and MB/s for seven ways of running the same conversion, from a plain Python process pool to the production Spark design; defined in [The `step1` variants](#the-step1-variants) | done |
 | Architecture confused with storage access | `step2` | data, code, Spark design | local files against S3-style storage and added latency per request | planned |
 | Cluster size confused with effective parallelism | `step3` | everything but partitioning | wall time and task balance at few against many partitions | planned |
 | Upstream monthly releases read as monthly remapping | `vocab-release` | converted corpus | codes and rows changed between two OHDSI vocabulary bundles | planned |
