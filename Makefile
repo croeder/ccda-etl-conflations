@@ -5,7 +5,7 @@
 #   make parse-split    XML parsing against extraction, mapping and the rest
 #   make narrative      the same documents at several narrative shares
 #   make step1          Spark design on one machine: A multiprocessing, B Spark, C EAV, D batches, E per-table outputs
-#   make variants       parse-split on each package version in VARIANT_PKGS, then a summary table
+#   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #
@@ -22,9 +22,11 @@ GO       ?=
 CORES    ?= $(shell (sysctl -n hw.ncpu 2>/dev/null || nproc))
 PY       ?= .venv/bin/python
 REPEATS  ?= 3
-PKG_ROOT ?= $(HOME)/git_projects/tislab-clad
-# package worktrees for `make variants`, baseline first; the baseline also runs with type checking on
-VARIANT_PKGS ?= $(PKG_ROOT)/ccda-pkg-bench-published-177f1be $(PKG_ROOT)/ccda-pkg-bench-speedups-c080e20 $(PKG_ROOT)/ccda-pkg-bench-all-fixes-2432839
+# package branches for `make variants`, baseline first; the baseline also runs with type checking on.
+# Each is cloned from PKG_REPO into data/pkg/<branch> the first time.
+PKG_REPO ?= https://github.com/croeder/CCDA_OMOP_Conversion_Package.git
+VARIANT_BRANCHES ?= original speedups domain-first
+VARIANT_PKGS = $(addprefix data/pkg/,$(VARIANT_BRANCHES))
 
 RAW     = data/raw_p$(PATIENTS)_s$(SEED)
 PADDED  = $(RAW)_n$(PAD)
@@ -67,10 +69,11 @@ step1: data
 	@files=$$(ls $(PADDED)/*.xml | wc -l | tr -d ' '); batch=$$(( files / 50 )); [ $$batch -lt 1 ] && batch=1; \
 	$(PY) experiments/step1_spark_design.py --src $(SRC) --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --batch $$batch --out data/step1_out 2>>results/stderr.log
 
-VARIANT_LABELS = $(patsubst ccda-pkg-%,%,$(notdir $(VARIANT_PKGS)))
+data/pkg/%:
+	git clone -q --depth 1 --branch $* $(PKG_REPO) $@
 
-variants: data
-	@set -e; first=1; for p in $(VARIANT_PKGS); do l=$$(basename $$p | sed 's/^ccda-pkg-//'); \
+variants: data | $(VARIANT_PKGS)
+	@set -e; first=1; for p in $(VARIANT_PKGS); do l=$$(basename $$p); \
 	  if [ $$first = 1 ]; then \
 	    echo "== $$l, type checking on"; \
 	    $(PY) experiments/parse_split.py --src $$p/src --xml $(PADDED) $(CONCEPT_ARG) --label $$l --repeats $(REPEATS) 2>>results/stderr.log | grep '^all'; \
@@ -79,7 +82,7 @@ variants: data
 	  echo "== $$l, type checking off"; \
 	  $(PY) experiments/parse_split.py --src $$p/src --xml $(PADDED) $(CONCEPT_ARG) --label $$l --repeats $(REPEATS) --no-typeguard 2>>results/stderr.log | grep '^all'; \
 	done
-	$(PY) scripts/variants_summary.py --inputs $(notdir $(PADDED)) --labels $(VARIANT_LABELS) | tee $(or $(RESULTS_DIR),results)/variants_$(notdir $(PADDED)).md
+	$(PY) scripts/variants_summary.py --inputs $(notdir $(PADDED)) --labels $(VARIANT_BRANCHES) | tee $(or $(RESULTS_DIR),results)/variants_$(notdir $(PADDED)).md
 
 report:
 	@$(PY) scripts/report.py | tee results/REPORT.md
