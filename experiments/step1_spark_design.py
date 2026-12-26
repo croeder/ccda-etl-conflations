@@ -95,6 +95,7 @@ def records_rdd(spark, files, src, maps_b):
         LD = bc.load_package(src)
         for cfg, rec in bc.convert_text(LD, bc.read_text(path), path, maps_b.value):
             yield cfg, rec
+    # B: one partition per file, so the files spread across all the cores
     return spark.sparkContext.parallelize(files, len(files)).flatMap(conv)
 
 
@@ -217,11 +218,14 @@ def run_f(outdir, files, repartition=False):
     while True:
         listed = spark.read.text(listing).withColumnRenamed('value', 'path').repartition(args.cores * 4)  # many partitions, as a large file listing has
         done = spark.read.parquet(done_path) if os.path.exists(done_path) else spark.createDataFrame([], 'path string')
+        # F: limit() gathers the batch into one partition, so one core converts all of it;
+        # checkpoint() saves it that way
         batch = listed.join(done, ['path'], 'leftanti').limit(args.f_batch).checkpoint(eager=True)
         k = batch.count()
         if k == 0:
             break
-        if repartition:                        # variant G, the fix: one file per task
+        # G, the fix: repartition after the checkpoint, so each file is its own task again
+        if repartition:
             batch = batch.repartition(k)
         print(f'{"G" if repartition else "F"} batch: files={k} partitions={batch.rdd.getNumPartitions()}', flush=True)
         spark.createDataFrame(batch.rdd.flatMap(conv), 'cfg string, record string') \

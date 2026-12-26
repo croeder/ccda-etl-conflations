@@ -24,3 +24,13 @@ Stage columns are medians across files of shares from a profiled run; extraction
 | Apple M3, 8 cores | p20 | 0.50 | 33 | 257.6 | 50% | 124095 | 1.47 | 22.3 |  |
 | Apple M3, 8 cores | p20 | 0.60 | 33 | 322.0 | 60% | 124095 | 1.62 | 23.0 |  |
 
+## Spark design on one machine (step1_spark_design)
+
+| host | variant | files | MB | cores | batch | seconds | MB/s | records |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Apple M3, 8 cores | B | 33 | 257.6 | 8 | 1000 | 127.0 | 2.03 | 124095 |
+| Apple M3, 8 cores | F | 33 | 257.6 | 8 | 32 | 369.9 | 0.7 | 124095 |
+| Apple M3, 8 cores | G | 33 | 257.6 | 8 | 32 | 115.3 | 2.23 | 124095 |
+
+A multiprocessing baseline; B plain Spark; C with the EAV pivot; D with per-batch rebuilds; E typed per-table outputs from a persisted RDD.
+

@@ -53,7 +53,7 @@ Each variant converts the same documents with the same package code, on one mach
 | F | B, with files picked in batches as the production transform did, which leaves each batch on one core | B | cost of that batch selection |
 | G | F, with each batch repartitioned to one file per task | F | time recovered by repartitioning |
 
-`make step1` runs A to E. For F and G, run `experiments/step1_spark_design.py` with `--variants FG`.
+`make step1` runs A to E. `make batching` runs B, F and G on the "original" package branch.
 
 ## Running
 

@@ -5,6 +5,7 @@
 #   make parse-split    XML parsing against extraction, mapping and the rest
 #   make narrative      the same documents at several narrative shares
 #   make step1          Spark design on one machine: A multiprocessing, B Spark, C EAV, D batches, E per-table outputs
+#   make batching       step1 variants B, F and G on the original package branch: the cost of the production batch selection
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
@@ -33,7 +34,7 @@ PADDED  = $(RAW)_n$(PAD)
 CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
-.PHONY: all data parse-split narrative step1 variants report venv
+.PHONY: all data parse-split narrative step1 batching variants report venv
 
 all: data parse-split narrative step1 report
 
@@ -71,6 +72,9 @@ step1: data
 
 data/pkg/%:
 	git clone -q --depth 1 --branch $* $(PKG_REPO) $@
+
+batching: data | data/pkg/original
+	$(PY) experiments/step1_spark_design.py --src data/pkg/original/src --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --variants BFG --out data/step1_out 2>>results/stderr.log
 
 variants: data | $(VARIANT_PKGS)
 	@set -e; first=1; for p in $(VARIANT_PKGS); do l=$$(basename $$p); \
