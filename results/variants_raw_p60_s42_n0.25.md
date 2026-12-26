@@ -2,7 +2,7 @@
 
 117 documents, 628.6 MB, one core. Conversion is the unprofiled total over all documents; stage shares come from a profiled run, weighted by each document's conversion time.
 
-| Variant | Package commit | Type checking | Records | Mean conversion (s) | Repeats (s) | Faster than first row | XML parse | Extraction | Mapping | Visit reconcile | Type checking | Date parsing | Other |
+| Package branch | Package commit | Type checking | Records | Mean conversion (s) | Repeats (s) | Faster than first row | XML parse (build tree) | Extraction | Mapping | Visit reconcile | Type checking | Date parsing | Other |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | bench-published-177f1be | 177f1be | on | 460,120 | 938.6 | 938.3 / 938.5 / 939.0 | 1.0x | 0.6% | 25.4% | 0.7% | 0.1% | 44.8% | 3.4% | 25.5% |
 | bench-published-177f1be | 177f1be | off | 460,120 | 437.2 | 437.2 / 437.2 / 437.4 | 2.1x | 1.3% | 64.3% | 2.3% | 0.3% | 0.0% | 10.7% | 22.5% |

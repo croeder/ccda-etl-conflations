@@ -4,10 +4,14 @@
 
 | host | label | typeguard | files | MB | XML parse (build tree) s | conversion s | XML parse (build tree) share | extraction | mapping | visit reconcile | type checking | date parsing | other |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Apple M3, 8 cores | bench-all-fixes-2432839 | off | 150 | 886.2 | 8.28 | 96.0 | 8.6% | 47% | 4% | 0% | 0% | 18% | 31% |
-| Apple M3, 8 cores | bench-published-177f1be | off | 150 | 886.2 | 8.22 | 556.2 | 1.5% | 64% | 2% | 0% | 0% | 11% | 23% |
-| Apple M3, 8 cores | bench-published-177f1be | on | 150 | 886.2 | 8.23 | 1196.2 | 0.7% | 25% | 1% | 0% | 45% | 3% | 26% |
-| Apple M3, 8 cores | bench-speedups-c080e20 | off | 150 | 886.2 | 8.25 | 178.5 | 4.6% | 47% | 3% | 0% | 0% | 20% | 29% |
+| Apple M3, 8 cores | bench-all-fixes-2432839 | off | 117 | 628.6 | 5.92 | 75.0 | 7.9% | 47% | 4% | 0% | 0% | 18% | 31% |
+| Apple M3, 8 cores | bench-published-177f1be | off | 117 | 628.6 | 5.86 | 437.2 | 1.3% | 64% | 2% | 0% | 0% | 11% | 23% |
+| Apple M3, 8 cores | bench-published-177f1be | on | 117 | 628.6 | 5.86 | 938.6 | 0.6% | 25% | 1% | 0% | 45% | 3% | 26% |
+| Apple M3, 8 cores | bench-speedups-c080e20 | off | 117 | 628.6 | 5.88 | 139.8 | 4.2% | 47% | 3% | 0% | 0% | 20% | 30% |
+| Apple M3, 8 cores | domain-first | off | 33 | 257.6 | 2.33 | 20.8 | 11.2% | 46% | 4% | 0% | 0% | 17% | 32% |
+| Apple M3, 8 cores | original | off | 33 | 257.6 | 2.39 | 119.1 | 2.0% | 64% | 2% | 0% | 0% | 11% | 23% |
+| Apple M3, 8 cores | original | on | 33 | 257.6 | 2.50 | 263.5 | 1.0% | 25% | 1% | 0% | 44% | 3% | 26% |
+| Apple M3, 8 cores | speedups | off | 33 | 257.6 | 2.35 | 38.9 | 6.0% | 47% | 3% | 0% | 0% | 20% | 30% |
 
 Stage columns are medians across files of shares from a profiled run; extraction includes the lxml parse and XPath calls.
 
