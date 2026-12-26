@@ -31,7 +31,7 @@ PADDED  = $(RAW)_n$(PAD)
 CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
-.PHONY: all data parse-split narrative step1 variants step2 step3 vocab-release routing language report venv
+.PHONY: all data parse-split narrative step1 variants report venv
 
 all: data parse-split narrative step1 report
 
@@ -80,9 +80,6 @@ variants: data
 	  $(PY) experiments/parse_split.py --src $$p/src --xml $(PADDED) $(CONCEPT_ARG) --label $$l --repeats $(REPEATS) --no-typeguard 2>>results/stderr.log | grep '^all'; \
 	done
 	$(PY) scripts/variants_summary.py --inputs $(notdir $(PADDED)) --labels $(VARIANT_LABELS) | tee $(or $(RESULTS_DIR),results)/variants_$(notdir $(PADDED)).md
-
-step2 step3 vocab-release routing language:
-	@echo "$@: planned, not yet implemented (see README)"
 
 report:
 	@$(PY) scripts/report.py | tee results/REPORT.md
