@@ -92,7 +92,7 @@ To make the extract from a full Athena `CONCEPT.csv`:
 awk -F'\t' 'BEGIN{OFS="\t"} NR>1 && $4 ~ /^(SNOMED|RxNorm|LOINC|ICD10CM|ICD9CM|CPT4|HCPCS|CVX)$/ {print $1,$3,$4,$6,$7,$10}' CONCEPT.csv > concept_slim.tsv
 ```
 
-**Code under test.** The CLAD `CCDA_OMOP_Conversion_Package` (tested at commit `177f1be`, 2026-03-27) and optionally the Go `ccda2omop_claude` converter (branch `python-parity`).
+**Code under test.** The "original", "speedups" and "domain-first" branches of [croeder/CCDA_OMOP_Conversion_Package](https://github.com/croeder/CCDA_OMOP_Conversion_Package), a copy of the CLAD package. "original" is the package as published.
 
 ## Caveats
 
