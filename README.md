@@ -22,6 +22,19 @@ In this repo "XML parsing" always means step 1 only. The package's module for st
 
 The reported `extraction` share includes the package's own tree building, because cProfile counts lxml's time in the Python function that called it. The separate XML parse time is measured directly, outside the conversion, so the two columns can't be added.
 
+## Which experiment measures each speedup
+
+Four changes make the conversion package faster. `make variants` measures them by running `parse-split` on three versions of the package (`VARIANT_PKGS` in the Makefile, which must already be checked out). Times are for 60 patients (117 documents) on one core, from [the variants table](results/variants_raw_p60_s42_n0.25.md).
+
+| Speedup | Compared | Result |
+| --- | --- | --- |
+| 1. Runtime type checking off | published `177f1be`, type checking on against off | 938.6 s to 437.2 s, 2.1x |
+| 2. Unused log messages not built, and 3. each XPath compiled once | published `177f1be` against speedups `c080e20`, type checking off in both | 437.2 s to 139.8 s, 3.1x for the two together |
+| 4. Domain checked before the other fields are extracted | speedups `c080e20` against all fixes `2432839`, type checking off in both | 139.8 s to 75.0 s, 1.9x |
+| All four | published `177f1be` with type checking on against all fixes `2432839` with it off | 938.6 s to 75.0 s, 12.5x |
+
+A fifth change is to the Spark job, not the package: repartitioning each batch so its files spread across the cores. `step1` variants F and G compare the job without and with it; no results for them are saved here yet.
+
 ## The `step1` variants
 
 Each variant converts the same documents with the same package code, on one machine with the same number of cores. Only the machinery around the conversion changes, including the output format, so differences in time come from that machinery.
