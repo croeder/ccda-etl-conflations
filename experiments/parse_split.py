@@ -1,4 +1,8 @@
-"""Conflation: "parsing" read as XML parsing, when the cost is extraction.
+"""Conflation: treating "XML parsing" as one step, when it is two: building the tree, then
+extracting data from it.
+
+Here XML parsing means only lxml turning the document's text into an etree. Extraction
+means running XPath queries against that tree to get the values for OMOP fields.
 
 For each document, times XML parsing alone (lxml building the tree, measured
 directly), then the full conversion, and profiles the conversion to divide its time into:
@@ -109,13 +113,13 @@ for f in files:
            'xml_parse_share_of_conversion': round(parse_s / total_s, 4) if total_s else ''}
     row.update({f'{k}_share': round(v / prof_total, 4) for k, v in by.items()})
     rows.append(row)
-    print(f"{row['file'][:40]:40s} {mb:7.2f} MB  parse {parse_s:6.3f}s  convert {total_s:7.2f}s  "
-          f"parse/convert {100 * row['xml_parse_share_of_conversion']:5.1f}%  "
+    print(f"{row['file'][:40]:40s} {mb:7.2f} MB  XML parse (build tree) {parse_s:6.3f}s  convert {total_s:7.2f}s  "
+          f"XML parse (build tree)/convert {100 * row['xml_parse_share_of_conversion']:5.1f}%  "
           + '  '.join(f"{k} {100 * v / prof_total:4.1f}%" for k, v in by.items()), flush=True)
 
 if rows_out:
     rows_out.close()
     print('records:', a.rows_out)
 tot_parse = sum(r['xml_parse_only_s'] for r in rows); tot_conv = sum(r['conversion_s'] for r in rows)
-print(f"\nall {len(rows)} files: XML parse {tot_parse:.2f}s = {100 * tot_parse / tot_conv:.1f}% of conversion {tot_conv:.1f}s")
+print(f"\nall {len(rows)} files: XML parse (build tree) {tot_parse:.2f}s = {100 * tot_parse / tot_conv:.1f}% of conversion {tot_conv:.1f}s")
 print('results:', results.write('parse_split', rows, a.src, config=('inputs', 'typeguard')))

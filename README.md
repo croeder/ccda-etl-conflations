@@ -6,14 +6,25 @@ Repeatable experiments that separate factors often run together when C-CDA to OM
 
 | Conflation | Experiment | Held fixed | Reports | Status |
 | --- | --- | --- | --- | --- |
-| "Parsing" read as XML parsing, when the cost is extraction | `parse-split`: [parse_split.py](experiments/parse_split.py) | documents, rules, maps | XML parse time alone against conversion; profiled shares for extraction, mapping, visit reconciliation, type checking, date parsing | done |
-| Bytes taken as a measure of work | `narrative`: [narrative_sweep.py](experiments/narrative_sweep.py) | coded entries | parse and conversion time as narrative grows from Synthea's own to 30% and 50% of each file | done |
+| **Treating "XML parsing" as one step.** It is two: building a tree in memory from the file, then extracting data from that tree. Of the two, extraction takes far longer. | `parse-split`: [parse_split.py](experiments/parse_split.py) | documents, rules, maps | XML parse time alone against conversion; profiled shares for extraction, mapping, visit reconciliation, type checking, date parsing | done |
+| **Assuming a file twice as big takes twice as long to convert.** A C-CDA file holds coded entries, which become OMOP records, and narrative, which is text for people to read. The converter's work comes mainly from the coded entries, so a file can be much bigger without being much more work. | `narrative`: [narrative_sweep.py](experiments/narrative_sweep.py) | coded entries | parse and conversion time as narrative grows from Synthea's own to 30% and 50% of each file | done |
 | Compute confused with deployment | `step1`: [step1_spark_design.py](experiments/step1_spark_design.py) | data, code, cores | wall time and MB/s for seven ways of running the same conversion, from a plain Python process pool to the production Spark design; defined in [The `step1` variants](#the-step1-variants) | done |
 | Architecture confused with storage access | `step2` | data, code, Spark design | local files against S3-style storage and added latency per request | planned |
 | Cluster size confused with effective parallelism | `step3` | everything but partitioning | wall time and task balance at few against many partitions | planned |
 | Upstream monthly releases read as monthly remapping | `vocab-release` | converted corpus | codes and rows changed between two OHDSI vocabulary bundles | planned |
 | Routing to another table read as loss | `routing` | documents, maps | per configuration: kept, rejected for domain, unmapped | planned |
 | Language confused with design | `language` | rules, as close to parity as possible | Python against Go on every experiment above | partly: `narrative` times Go when `GO=` is set |
+
+## The two meanings of "parsing" in `parse-split`
+
+People often say "XML parsing" for everything between opening a C-CDA file and having its data in hand. That covers two steps, which `parse-split` keeps apart:
+
+1. **XML parsing (building the tree).** lxml reads the document's text and builds an `etree`, a tree of elements in memory. It knows XML syntax but nothing about C-CDA or OMOP, and no OMOP field has been filled in yet.
+2. **Extraction (reading from the tree).** The conversion package runs XPath queries against that tree to find the values each OMOP field needs, such as a code, a date or a patient id.
+
+In this repo "XML parsing" always means step 1 only. The package's module for step 2 is named `data_driven_parse`, but its work is extraction. "Date parsing" is separate from both: it turns a date string, already extracted, into a date value.
+
+The reported `extraction` share includes the package's own tree building, because cProfile counts lxml's time in the Python function that called it. The separate XML parse time is measured directly, outside the conversion, so the two columns can't be added.
 
 ## The `step1` variants
 

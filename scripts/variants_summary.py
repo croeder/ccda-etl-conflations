@@ -36,7 +36,7 @@ files, mb = len(first), sum(float(r['MB']) for r in first)
 out = [f'# Package variants on {a.inputs}', '',
        f'{files} documents, {mb:.1f} MB, one core. Conversion is the unprofiled total over all documents; '
        'stage shares come from a profiled run, weighted by each document\'s conversion time.', '',
-       '| Variant | Package commit | Type checking | Records | Mean conversion (s) | Repeats (s) | Faster than first row | XML parse | '
+       '| Variant | Package commit | Type checking | Records | Mean conversion (s) | Repeats (s) | Faster than first row | XML parse (build tree) | '
        + ' | '.join(s.replace('_', ' ').capitalize() for s in STAGES) + ' |',
        '| --- | --- | --- | --- | --- | --- | --- | --- | ' + ' | '.join('---' for _ in STAGES) + ' |']
 base = None

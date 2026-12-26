@@ -22,7 +22,7 @@ out = ['# Results', '']
 rows = load('parse_split')
 if rows:
     out += ['## XML parsing against conversion (parse_split)', '',
-            '| host | label | typeguard | files | MB | XML parse s | conversion s | parse share | extraction | mapping | visit reconcile | type checking | date parsing | other |',
+            '| host | label | typeguard | files | MB | XML parse (build tree) s | conversion s | XML parse (build tree) share | extraction | mapping | visit reconcile | type checking | date parsing | other |',
             '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
     g = defaultdict(list)
     for r in rows:
@@ -38,7 +38,7 @@ if rows:
 rows = load('narrative_sweep')
 if rows:
     out += ['## Bytes against work (narrative_sweep)', '',
-            '| host | label | target share | files | MB | narrative | records | XML parse s | conversion s | Go s |',
+            '| host | label | target share | files | MB | narrative | records | XML parse (build tree) s | conversion s | Go s |',
             '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
     g = defaultdict(list)
     for r in rows:
@@ -46,9 +46,10 @@ if rows:
     for (h, l, s), rs in sorted(g.items()):
         mb = sum(f(r['MB']) for r in rs)
         nar = sum(f(r['narrative_share']) * f(r['MB']) for r in rs) / mb if mb else 0
-        go = sum(f(r['go_s']) for r in rs)
+        # blank when the Go converter was not run, so it does not read as a measured 0.00
+        go = f"{sum(f(r['go_s']) for r in rs):.2f}" if any(r['go_s'] for r in rs) else ''
         out.append(f"| {h} | {l} | {s:.2f} | {len(rs)} | {mb:.1f} | {100 * nar:.0f}% | {sum(int(f(r['records'])) for r in rs)} | "
-                   f"{sum(f(r['xml_parse_s']) for r in rs):.2f} | {sum(f(r['conversion_s']) for r in rs):.1f} | {go:.2f} |")
+                   f"{sum(f(r['xml_parse_s']) for r in rs):.2f} | {sum(f(r['conversion_s']) for r in rs):.1f} | {go} |")
     out.append('')
 
 rows = load('step1_spark_design')
