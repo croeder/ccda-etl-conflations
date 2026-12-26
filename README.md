@@ -8,12 +8,28 @@ Repeatable experiments that separate factors often run together when C-CDA to OM
 | --- | --- | --- | --- | --- |
 | "Parsing" read as XML parsing, when the cost is extraction | `parse-split` | documents, rules, maps | XML parse time alone against conversion; profiled shares for extraction, mapping, visit reconciliation, type checking, date parsing | done |
 | Bytes taken as a measure of work | `narrative` | coded entries | parse and conversion time as narrative grows from Synthea's own to 30% and 50% of each file | done |
-| Compute confused with deployment | `step1` | data, code, cores | A multiprocessing, B Spark, C Spark with EAV pivot, D with per-batch rebuilds, E typed per-table outputs from a persisted RDD (the alternative to EAV) | done |
+| Compute confused with deployment | `step1` | data, code, cores | A multiprocessing, B Spark, C Spark with EAV pivot, D with per-batch rebuilds, E typed per-table outputs from a persisted RDD (the alternative to EAV), F is B with files picked in batches as production did, leaving each batch on one core, G is F with each batch repartitioned to one file per task (F and G run only with `--variants`) | done |
 | Architecture confused with storage access | `step2` | data, code, Spark design | local files against S3-style storage and added latency per request | planned |
 | Cluster size confused with effective parallelism | `step3` | everything but partitioning | wall time and task balance at few against many partitions | planned |
 | Upstream monthly releases read as monthly remapping | `vocab-release` | converted corpus | codes and rows changed between two OHDSI vocabulary bundles | planned |
 | Routing to another table read as loss | `routing` | documents, maps | per configuration: kept, rejected for domain, unmapped | planned |
 | Language confused with design | `language` | rules, as close to parity as possible | Python against Go on every experiment above | partly: `narrative` times Go when `GO=` is set |
+
+## The `step1` variants
+
+Each variant converts the same documents with the same package code, on one machine with the same number of cores. Only the machinery around the conversion changes, including the output format, so differences in time come from that machinery.
+
+| Variant | How it runs the conversion | Compare with | What the difference shows |
+| --- | --- | --- | --- |
+| A | Python `multiprocessing` pool, no Spark; one JSON line per record on local disk | | baseline |
+| B | local Spark over the files; one Parquet row per record | A | cost of using Spark |
+| C | B, with each record split into one row per field (entity-attribute-value, EAV), then deduplicated and pivoted back into one row per record for each table | B | cost of the EAV round trip |
+| D | C, with files converted in batches, each in a new Spark session that rebuilds the concept maps; one pivot at the end | C | cost of repeating the setup for every batch |
+| E | B's conversion, run once and persisted, then written as one table per OMOP domain with that table's own columns; no EAV, no pivot | C | time saved by avoiding EAV |
+| F | B, with files picked in batches as the production transform did, which leaves each batch on one core | B | cost of that batch selection |
+| G | F, with each batch repartitioned to one file per task | F | time recovered by repartitioning |
+
+`make step1` runs A to E. For F and G, run `experiments/step1_spark_design.py` with `--variants FG`.
 
 ## Running
 
