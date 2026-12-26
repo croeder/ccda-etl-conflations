@@ -29,7 +29,9 @@ can be compared record by record. Writing happens after profiling stops.
 
 With --repeats N the unprofiled conversion is timed N times: conversion_s is the mean,
 and conversion_s_repeats lists each repeat's time, so totals over all files can be
-compared repeat by repeat.
+compared repeat by repeat. Those are wall-clock times; conversion_cpu_s and
+conversion_cpu_s_repeats are the processor time of the same repeats. Wall-clock well above
+processor time means the conversion waited, for example for a busy core.
 
 usage: python3 experiments/parse_split.py --src <package src> --xml <dir> [--concept CONCEPT.csv] [--label name]
             [--repeats N] [--rows-out rows.jsonl.xz]
@@ -84,12 +86,13 @@ for f in files:
         etree.fromstring(m.group(1).encode('utf-8'))
     parse_s = time.perf_counter() - t
 
-    times = []
+    times, cpu_times = [], []
     for _ in range(a.repeats):
-        t = time.perf_counter()
+        t, c = time.perf_counter(), time.process_time()
         n = sum(1 for _ in bc.convert_text(LD, text, f, maps))
         times.append(time.perf_counter() - t)
-    total_s = sum(times) / len(times)
+        cpu_times.append(time.process_time() - c)
+    total_s, total_cpu_s = sum(times) / len(times), sum(cpu_times) / len(cpu_times)
 
     prof = cProfile.Profile()
     prof.enable()
@@ -110,6 +113,7 @@ for f in files:
            'typeguard': 'off' if a.no_typeguard else 'on', 'file': os.path.basename(f), 'MB': round(mb, 3), 'records': n,
            'xml_parse_only_s': round(parse_s, 4), 'conversion_s': round(total_s, 3),
            'repeats': a.repeats, 'conversion_s_repeats': ';'.join(f'{x:.3f}' for x in times),
+           'conversion_cpu_s': round(total_cpu_s, 3), 'conversion_cpu_s_repeats': ';'.join(f'{x:.3f}' for x in cpu_times),
            'xml_parse_share_of_conversion': round(parse_s / total_s, 4) if total_s else ''}
     row.update({f'{k}_share': round(v / prof_total, 4) for k, v in by.items()})
     rows.append(row)

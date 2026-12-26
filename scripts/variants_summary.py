@@ -2,7 +2,7 @@
 
 Reads results/parse_split.csv (or RESULTS_DIR), keeps the rows for --inputs and the given
 labels, and prints, per variant and type-checking setting: total conversion time as the mean
-over repeats, each repeat's total, the speedup against the first row, and the share of time
+over repeats, the mean processor time (blank if not recorded), each repeat's total, the speedup against the first row, and the share of time
 in each stage, weighted by each file's conversion time. Says whether every variant produced
 the same number of records.
 
@@ -36,9 +36,9 @@ files, mb = len(first), sum(float(r['MB']) for r in first)
 out = [f'# Package variants on {a.inputs}', '',
        f'{files} documents, {mb:.1f} MB, one core. Conversion is the unprofiled total over all documents; '
        'stage shares come from a profiled run, weighted by each document\'s conversion time.', '',
-       '| Variant | Package commit | Type checking | Records | Mean conversion (s) | Repeats (s) | Faster than first row | XML parse (build tree) | '
+       '| Package branch | Package commit | Type checking | Records | Mean conversion (s) | Mean CPU (s) | Repeats (s) | Faster than first row | XML parse (build tree) | '
        + ' | '.join(s.replace('_', ' ').capitalize() for s in STAGES) + ' |',
-       '| --- | --- | --- | --- | --- | --- | --- | --- | ' + ' | '.join('---' for _ in STAGES) + ' |']
+       '| --- | --- | --- | --- | --- | --- | --- | --- | --- | ' + ' | '.join('---' for _ in STAGES) + ' |']
 base = None
 records = set()
 for label, tg, g in groups:
@@ -47,13 +47,15 @@ for label, tg, g in groups:
     totals = [sum(x[i] for x in reps) for i in range(n)]
     mean = sum(totals) / n
     base = base or mean
+    # blank for rows measured before processor time was recorded, so it does not read as zero
+    cpu = f"{sum(float(r['conversion_cpu_s']) for r in g):.1f}" if all(r.get('conversion_cpu_s') for r in g) else ''
     weight = sum(float(r['conversion_s']) for r in g)
     share = {s: sum(float(r[f'{s}_share']) * float(r['conversion_s']) for r in g) / weight for s in STAGES}
     parse = sum(float(r['xml_parse_only_s']) for r in g)
     rec = sum(int(r['records']) for r in g)
     records.add(rec)
     commits = ','.join(sorted({r['package_commit'] for r in g}))
-    out.append(f'| {label} | {commits} | {tg} | {rec:,} | {mean:.1f} | {" / ".join(f"{t:.1f}" for t in totals)} | '
+    out.append(f'| {label} | {commits} | {tg} | {rec:,} | {mean:.1f} | {cpu} | {" / ".join(f"{t:.1f}" for t in totals)} | '
                f'{base / mean:.1f}x | {100 * parse / mean:.1f}% | ' + ' | '.join(f'{100 * share[s]:.1f}%' for s in STAGES) + ' |')
 out += ['', 'Every variant produced the same number of records.' if len(records) == 1
         else f'Record counts differ between variants: {sorted(records)}.']
