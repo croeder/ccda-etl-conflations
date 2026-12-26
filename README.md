@@ -24,16 +24,20 @@ The reported `extraction` share includes the package's own tree building, becaus
 
 ## Which experiment measures each speedup
 
-Four changes make the conversion package faster. `make variants` measures them by running `parse-split` on three versions of the package (`VARIANT_PKGS` in the Makefile, which must already be checked out). Times are for 60 patients (117 documents) on one core, from [the variants table](results/variants_raw_p60_s42_n0.25.md).
+Four changes make the conversion package faster. Each is measured by comparing branches of [croeder/CCDA_OMOP_Conversion_Package](https://github.com/croeder/CCDA_OMOP_Conversion_Package):
 
-| Speedup | Compared | Result |
+- `original`: the package as published.
+- `speedups`: `original`, plus changes 2 and 3 below.
+- `domain-first`: `speedups`, plus change 4.
+
+Changes 2 to 4 are compared with type checking off in both branches. `make variants` runs the `parse-split` experiment on all three branches and writes the times to `results/variants_<documents>.md`. A fifth change is to the Spark job, not the package, so it compares `step1` variants instead; `make report` writes those times to `results/REPORT.md`.
+
+| Speedup | Experiment | Compares branches |
 | --- | --- | --- |
-| 1. Runtime type checking off | published `177f1be`, type checking on against off | 938.6 s to 437.2 s, 2.1x |
-| 2. Unused log messages not built, and 3. each XPath compiled once | published `177f1be` against speedups `c080e20`, type checking off in both | 437.2 s to 139.8 s, 3.1x for the two together |
-| 4. Domain checked before the other fields are extracted | speedups `c080e20` against all fixes `2432839`, type checking off in both | 139.8 s to 75.0 s, 1.9x |
-| All four | published `177f1be` with type checking on against all fixes `2432839` with it off | 938.6 s to 75.0 s, 12.5x |
-
-A fifth change is to the Spark job, not the package: repartitioning each batch so its files spread across the cores. `step1` variants F and G compare the job without and with it; no results for them are saved here yet.
+| 1. Runtime type checking off | `parse-split` | "original" with type checking on, "original" with it off |
+| 2. Unused log messages not built<br>3. Each XPath compiled once | `parse-split` | "original", "speedups" (2 and 3 are measured together) |
+| 4. Domain checked before other fields are extracted | `parse-split` | "speedups", "domain-first" |
+| 5. Each Spark batch spread across the cores | `step1` | none: variant F (one core per batch), variant G (all cores) |
 
 ## The `step1` variants
 
