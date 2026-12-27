@@ -7,6 +7,7 @@
 #   make step1          Spark design on one machine: A multiprocessing, B Spark, C EAV, D batches, E per-table outputs
 #   make batching       step1 variants B, F and G on the original package branch: the cost of the production batch selection
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
+#   make records        compare the records each package branch produces, value for value
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #
@@ -34,7 +35,7 @@ PADDED  = $(RAW)_n$(PAD)
 CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
-.PHONY: all data parse-split narrative step1 batching variants report venv
+.PHONY: all data parse-split narrative step1 batching variants records report venv
 
 all: data parse-split narrative step1 report
 
@@ -87,6 +88,20 @@ variants: data | $(VARIANT_PKGS)
 	  $(PY) experiments/parse_split.py --src $$p/src --xml $(PADDED) $(CONCEPT_ARG) --label $$l --repeats $(REPEATS) --no-typeguard 2>>results/stderr.log | grep '^all'; \
 	done
 	$(PY) scripts/variants_summary.py --inputs $(notdir $(PADDED)) --labels $(VARIANT_BRANCHES) | tee $(or $(RESULTS_DIR),results)/variants_$(notdir $(PADDED)).md
+
+RECORDS = data/records_$(notdir $(PADDED))
+BASELINE = $(firstword $(VARIANT_BRANCHES))
+RECORDS_REPORT = $(or $(RESULTS_DIR),results)/records_$(notdir $(PADDED)).md
+
+records: data | $(VARIANT_PKGS)
+	@mkdir -p $(RECORDS)
+	$(PY) experiments/compare_records.py maps --xml $(PADDED) $(CONCEPT_ARG) --out $(RECORDS)/maps
+	$(PY) experiments/compare_records.py convert --src data/pkg/$(BASELINE)/src --xml $(PADDED) --maps $(RECORDS)/maps --out $(RECORDS)/$(BASELINE)-checked.jsonl 2>>results/stderr.log | tail -1
+	@set -e; for b in $(VARIANT_BRANCHES); do \
+	  $(PY) experiments/compare_records.py convert --src data/pkg/$$b/src --xml $(PADDED) --maps $(RECORDS)/maps --no-typeguard --out $(RECORDS)/$$b.jsonl 2>>results/stderr.log | tail -1; \
+	done
+	@s=0; $(PY) experiments/compare_records.py compare --xml $(PADDED) "$(BASELINE), type checking on=$(RECORDS)/$(BASELINE)-checked.jsonl" \
+	  $(foreach b,$(VARIANT_BRANCHES),"$b, type checking off=$(RECORDS)/$b.jsonl") > $(RECORDS_REPORT) || s=$$?; cat $(RECORDS_REPORT); exit $$s
 
 report:
 	@$(PY) scripts/report.py | tee results/REPORT.md

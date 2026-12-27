@@ -32,6 +32,8 @@ Four changes make the conversion package faster. Each is measured by comparing b
 
 Changes 2 to 4 are compared with type checking off in both branches. `make variants` runs the `parse-split` experiment on all three branches and writes the times to `results/variants_<documents>.md`. A fifth change is to the Spark job, not the package, so it compares `step1` variants instead; `make report` writes those times to `results/REPORT.md`.
 
+`make records` checks that none of changes 1 to 4 alters the output. It converts the same documents with each branch, compares every field of every record by value and type, and writes the result to `results/records_<documents>.md`: [33 documents, 124,095 records](results/records_raw_p20_s42_n0.5.md).
+
 | Speedup | Experiment | Compares branches |
 | --- | --- | --- |
 | 1. Runtime type checking off | `parse-split` | "original" with type checking on, "original" with it off |
@@ -60,6 +62,7 @@ Each variant converts the same documents with the same package code, on one mach
 ```
 make all PATIENTS=20                # data, parse-split, narrative, step1, report
 make parse-split PATIENTS=5         # one experiment
+make records PATIENTS=20 PAD=0.5    # do the package branches produce identical records?
 make report                         # results/REPORT.md from results/*.csv
 ```
 
@@ -105,7 +108,7 @@ awk -F'\t' 'BEGIN{OFS="\t"} NR>1 && $4 ~ /^(SNOMED|RxNorm|LOINC|ICD10CM|ICD9CM|C
 
 ```
 Makefile              targets above
-experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py
+experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py, compare_records.py
 lib/                  bench_common.py (package loading, maps, conversion), results.py (CSV with machine columns)
 scripts/              run_synthea.sh, pad_narrative.py, make_real_concept.py, report.py, size_report.py, combine_docs.py, pack_run.py
 runs/                 one folder per saved run: MANIFEST.json, parse_split.csv, SUMMARY.md
