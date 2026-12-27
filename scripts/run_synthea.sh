@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Generate large C-CDA documents with Synthea.
-# usage: scripts/run_synthea.sh [patients] [age-range] [seed]
+# usage: scripts/run_synthea.sh [patients] [age-range] [seed] [end date, YYYYMMDD]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-N=${1:-50}; AGES=${2:-70-95}; SEED=${3:-42}
+N=${1:-50}; AGES=${2:-70-95}; SEED=${3:-42}; END_DATE=${4:-20261214}
 JAR=synthea-with-dependencies.jar
 # Pinned to the v4.0.0 release. Its jar was built from a07a65555, one commit before the tag;
 # the tag commit changes only the version string in build.gradle.
@@ -18,5 +18,6 @@ if [ "$actual" != "$SYNTHEA_SHA256" ]; then
   exit 1
 fi
 # years_of_history is set in synthea.properties: the command-line flag has been reported not to apply.
-java -jar "$JAR" -c synthea.properties -s "$SEED" -cs "$SEED" -p "$N" -a "$AGES" Massachusetts
+# Without a date Synthea simulates up to today, so the same seed gives different documents on another day.
+java -jar "$JAR" -c synthea.properties -s "$SEED" -cs "$SEED" -p "$N" -a "$AGES" -r "$END_DATE" -e "$END_DATE" Massachusetts
 .venv/bin/python scripts/size_report.py output/ccda 2>/dev/null || python3 scripts/size_report.py output/ccda

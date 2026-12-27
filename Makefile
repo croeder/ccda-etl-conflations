@@ -1,7 +1,7 @@
 # Standalone experiments that separate the factors conflated in discussions of
 # C-CDA to OMOP ETL performance. Each target changes one factor and holds the rest fixed.
 #
-#   make data           generate Synthea C-CDA documents (fixed seed) and concept maps
+#   make data           generate Synthea C-CDA documents (fixed seed) and concept maps; needs a vocabulary, see CONCEPT_CSV below
 #   make parse-split    XML parsing against extraction, mapping and the rest
 #   make narrative      the same documents at several narrative shares
 #   make step1          Spark design on one machine: A multiprocessing, B Spark, C EAV, D batches, E per-table outputs
@@ -15,11 +15,27 @@
 PATIENTS ?= 20
 SEED     ?= 42
 AGES     ?= 70-95
+# Synthea simulates patients up to this date, so it decides which documents come out
+END_DATE ?= 20261214
+# the 33 documents behind the published results, used when the settings are the ones that made them
+ifeq ($(PATIENTS)/$(SEED)/$(AGES)/$(END_DATE),20/42/70-95/20261214)
+DOCS_URL    ?= https://github.com/croeder/ccda-etl-conflations/releases/download/p20-s42-2026-12-14/raw.tar.xz
+DOCS_SHA256 ?= eb9cae5917bf21fcb24b141f7abc8e1edc87d895f0c85c54353b430b92dbd6c4
+endif
 SHARES   ?= 0,0.3,0.5
 PAD      ?= 0.25
 LABEL    ?= p$(PATIENTS)
 SRC      ?= $(HOME)/git_projects/tislab-clad/CCDA_OMOP_Conversion_Package/src
-SLIM     ?= $(HOME)/git/_to_delete/concept_slim.tsv
+# vocabulary: CONCEPT_CSV is a CONCEPT.csv downloaded from Athena; make turns it into SLIM_MADE.
+# SLIM is an extract made earlier. SYNTHETIC=1 runs without either, on made-up domains.
+CONCEPT_CSV ?=
+SYNTHETIC   ?=
+SLIM_MADE    = data/concept_slim.tsv
+ifneq ($(CONCEPT_CSV),)
+override SLIM := $(SLIM_MADE)
+else
+SLIM     ?= $(or $(wildcard $(SLIM_MADE)),$(HOME)/git/_to_delete/concept_slim.tsv)
+endif
 GO       ?=
 CORES    ?= $(shell (sysctl -n hw.ncpu 2>/dev/null || nproc))
 PY       ?= .venv/bin/python
@@ -35,7 +51,8 @@ PADDED  = $(RAW)_n$(PAD)
 CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
-.PHONY: all data parse-split narrative step1 batching variants records report venv
+.DELETE_ON_ERROR:
+.PHONY: FORCE vocab all data parse-split narrative step1 batching variants records report venv
 
 all: data parse-split narrative step1 report
 
@@ -44,21 +61,45 @@ venv: .venv/bin/python
 	python3 -m venv .venv
 	.venv/bin/pip install -q -r requirements.txt
 
-$(RAW): | venv
+$(RAW): | vocab venv
+ifneq ($(DOCS_URL),)
+	scripts/fetch_docs.sh "$(DOCS_URL)" "$(DOCS_SHA256)" $(RAW)
+else
 	rm -rf output
-	scripts/run_synthea.sh $(PATIENTS) $(AGES) $(SEED)
+	scripts/run_synthea.sh $(PATIENTS) $(AGES) $(SEED) $(END_DATE)
 	mkdir -p data && mv output/ccda $(RAW)
+endif
 
-$(CONCEPT): $(RAW)
-	@if [ -f "$(SLIM)" ]; then $(PY) scripts/make_real_concept.py $(SLIM) $(CONCEPT) $(RAW); \
-	else echo "no concept extract at $(SLIM): experiments will use synthetic maps"; touch $(CONCEPT); fi
+# Checked before any documents are generated. An existing map is enough, unless SLIM was given for this run.
+ifeq ($(SYNTHETIC),1)
+vocab:
+	@echo "SYNTHETIC=1: using synthetic maps with guessed domains; times and records are not comparable with real ones"
+else ifneq ($(CONCEPT_CSV),)
+vocab: $(SLIM_MADE)
+$(SLIM_MADE): FORCE
+	@scripts/make_slim.sh "$(CONCEPT_CSV)" $@
+else
+vocab:
+	@[ -f "$(SLIM)" ] || { [ -s $(CONCEPT) ] && [ "$(origin SLIM)" = file ]; } || { \
+	  echo "No concept extract at $(SLIM). The conversion needs real concepts to get the domains right."; \
+	  echo "Download CONCEPT.csv from https://athena.ohdsi.org (see Inputs in README.md), then add"; \
+	  echo "  CONCEPT_CSV=/your/path/CONCEPT.csv"; \
+	  echo "to the make command, or SLIM=<file> for an extract you already have."; \
+	  echo "SYNTHETIC=1 runs without a vocabulary, on guessed domains."; exit 1; } >&2
+endif
+FORCE:
+
+# an empty map is left over from an earlier version, which made one when the extract was missing
+$(shell [ -e $(CONCEPT) ] && [ ! -s $(CONCEPT) ] && rm -f $(CONCEPT))
+$(CONCEPT): $(RAW) $(if $(CONCEPT_CSV),$(SLIM_MADE) FORCE,$(wildcard $(SLIM))) | vocab
+	$(PY) scripts/make_real_concept.py "$(SLIM)" $(CONCEPT) $(RAW)
 
 $(PADDED): $(RAW)
 	$(PY) scripts/pad_narrative.py $(RAW) $(PADDED) --share $(PAD)
 
-data: $(RAW) $(CONCEPT) $(PADDED)
+data: vocab $(RAW) $(if $(filter 1,$(SYNTHETIC)),,$(CONCEPT)) $(PADDED)
 
-CONCEPT_ARG = $(shell [ -s $(CONCEPT) ] && echo --concept $(CONCEPT))
+CONCEPT_ARG = $(if $(filter 1,$(SYNTHETIC)),,--concept $(CONCEPT))
 
 parse-split: data
 	$(PY) experiments/parse_split.py --src $(SRC) --xml $(PADDED) $(CONCEPT_ARG) --label $(LABEL) 2>>results/stderr.log

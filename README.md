@@ -6,19 +6,21 @@ Repeatable experiments that separate factors often run together when C-CDA to OM
 
 This reproduces the table in the letter to the editor of *JAMIA* about "Engineering the missing middle" ([doi:10.1093/jamia/ocag193](https://doi.org/10.1093/jamia/ocag193)).
 
-You need Python 3.10 or later, Java 17 or later, and `CONCEPT.csv` from [Athena](https://athena.ohdsi.org). Make the concept extract, `concept_slim.tsv`, with the command under [Inputs](#inputs), then:
+You need Python 3.10 or later, Java 17 or later, and `CONCEPT.csv` from Athena. [Getting the vocabulary](#getting-the-vocabulary) says how to download it. Then:
 
 ```
 git clone https://github.com/croeder/ccda-etl-conflations
 cd ccda-etl-conflations
-make variants PATIENTS=20 PAD=0.5 SLIM=/path/to/concept_slim.tsv
+make variants PATIENTS=20 PAD=0.5 CONCEPT_CSV=/your/path/CONCEPT.csv
 ```
+
+With these settings `make` downloads the letter's 33 documents from [the release](https://github.com/croeder/ccda-etl-conflations/releases/tag/p20-s42-2026-12-14).
 
 The times are written to `results/variants_raw_p20_s42_n0.5.md`. The letter uses three of its rows: "original" with type checking on, "speedups", and "domain-first". Times vary by machine; the ratios should be similar.
 
 To check that the versions produce identical records, run `make records` with the same settings. For the letter's Spark timings, run `make batching` with them.
 
-Without `SLIM`, the run falls back to made-up vocabulary maps and says so; records are then routed differently, and the times are not comparable.
+The conversion needs the real vocabulary, because a code's domain decides which entries are kept and which are skipped. `make` stops if it has none.
 
 ## The conflations
 
@@ -91,11 +93,15 @@ Settings, overridable on the command line:
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `PATIENTS` | 20 | Synthea patients; aged 70-95 with full history, about 9 MB of C-CDA each before padding |
-| `SEED` | 42 | Synthea seed; the same seed and count give the same documents |
+| `SEED` | 42 | Synthea seed; the same seed, count, ages and `END_DATE` give the same documents |
+| `END_DATE` | 20261214 | the date Synthea simulates up to |
+| `DOCS_URL` | the release, with the default `PATIENTS`, `SEED` and `END_DATE` | archive of documents to download; set it to nothing to generate them |
 | `SHARES` | 0,0.3,0.5 | narrative shares for `narrative`; 0 means Synthea's own |
 | `PAD` | 0.25 | narrative share of the padded documents that `parse-split`, `step1` and `variants` convert |
 | `SRC` | `~/git_projects/tislab-clad/CCDA_OMOP_Conversion_Package/src` | the conversion package's `src` folder |
-| `SLIM` | `~/git/_to_delete/concept_slim.tsv` | concept extract (see Vocabulary) |
+| `CONCEPT_CSV` | (unset) | `CONCEPT.csv` from Athena; `make` turns it into `data/concept_slim.tsv`, which later runs use |
+| `SLIM` | `data/concept_slim.tsv` if it exists, otherwise `~/git/_to_delete/concept_slim.tsv` | a concept extract you already have, instead of `CONCEPT_CSV` |
+| `SYNTHETIC` | (unset) | `1` runs without a vocabulary, on guessed domains; the times and records are not comparable with real ones |
 | `GO` | (unset) | path to a `ccda2omop` binary, timed alongside Python in `narrative` |
 | `CORES` | all | cores for `step1` |
 
@@ -103,17 +109,23 @@ Settings, overridable on the command line:
 
 ## Inputs
 
-**Documents.** Synthea v4.0.0 (`synthea.properties`: C-CDA only, full history) with a fixed seed. `scripts/run_synthea.sh` downloads the release jar and checks its sha256, so the same seed and count give the same documents on any machine. `scripts/pad_narrative.py` enlarges each section's human-readable narrative by cloning that section's own narrative rows, without their `ID` attributes, leaving coded entries untouched. Synthea's narrative is about 15% of each file; EHR documents can carry roughly half.
+**Documents.** Synthea v4.0.0 (`synthea.properties`: C-CDA only, full history) with a fixed seed and end date. `scripts/run_synthea.sh` downloads the release jar and checks its sha256. With the default settings, `make` instead downloads the 33 documents behind the published results. They were made before the end date was fixed, so generating them again gives 33 documents that are similar but not identical. `scripts/pad_narrative.py` enlarges each section's human-readable narrative by cloning that section's own narrative rows, without their `ID` attributes, leaving coded entries untouched. Synthea's narrative is about 15% of each file; EHR documents can carry roughly half.
 
-**Vocabulary.** The OHDSI vocabulary files can't be redistributed, so the suite reads a slim tab-separated extract of a `CONCEPT.csv` downloaded from Athena (columns: concept_id, domain_id, vocabulary_id, standard_concept, concept_code, invalid_reason). Without one, experiments fall back to synthetic maps with domains guessed by code system, and say so. With no `CONCEPT_RELATIONSHIP` loaded, non-standard codes keep their own domain.
-
-To make the extract from a full Athena `CONCEPT.csv`:
-
-```
-awk -F'\t' 'BEGIN{OFS="\t"} NR>1 && $4 ~ /^(SNOMED|RxNorm|LOINC|ICD10CM|ICD9CM|CPT4|HCPCS|CVX)$/ {print $1,$3,$4,$6,$7,$10}' CONCEPT.csv > concept_slim.tsv
-```
+**Vocabulary.** The OHDSI vocabulary files can't be redistributed, so you download `CONCEPT.csv` yourself. `scripts/make_slim.sh` keeps the vocabularies and columns the suite uses (concept_id, domain_id, vocabulary_id, standard_concept, concept_code, invalid_reason). With no `CONCEPT_RELATIONSHIP` loaded, non-standard codes keep their own domain.
 
 **Code under test.** The "original", "speedups" and "domain-first" branches of [croeder/CCDA_OMOP_Conversion_Package](https://github.com/croeder/CCDA_OMOP_Conversion_Package), a copy of the CLAD package. "original" is the package as published.
+
+### Getting the vocabulary
+
+The download can't be scripted, because Athena needs a login.
+
+1. Create a free account at [athena.ohdsi.org](https://athena.ohdsi.org) and log in.
+2. On the Download page, select SNOMED, RxNorm, LOINC, ICD10CM, ICD9CM, HCPCS and CVX, and request the bundle. Athena emails a link when it is ready.
+3. Unzip the bundle and pass its `CONCEPT.csv` to `make` with `CONCEPT_CSV=`, once. `make` keeps the extract in `data/concept_slim.tsv` and warns about any vocabulary it doesn't find.
+
+CPT4 is optional: the Synthea documents contain no CPT4 codes. To add it, select it as well, then follow the bundle's `readme.txt`, which needs a UMLS API key.
+
+The extract behind the published results has no CVX or CPT4 concepts, so `make` will report more codes found than those runs did.
 
 ## Caveats
 
