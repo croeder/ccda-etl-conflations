@@ -2,6 +2,24 @@
 
 Repeatable experiments that separate factors often run together when C-CDA to OMOP ETL performance is discussed. Each experiment changes one factor and holds the others fixed, on synthetic documents anyone can regenerate, so the results don't depend on access to a particular cluster or dataset.
 
+## TL;DR: the timing table in the letter
+
+This reproduces the table in the letter to the editor of *JAMIA* about "Engineering the missing middle" ([doi:10.1093/jamia/ocag193](https://doi.org/10.1093/jamia/ocag193)).
+
+You need Python 3.10 or later, Java 17 or later, and `CONCEPT.csv` from [Athena](https://athena.ohdsi.org). Make the concept extract, `concept_slim.tsv`, with the command under [Inputs](#inputs), then:
+
+```
+git clone https://github.com/croeder/ccda-etl-conflations
+cd ccda-etl-conflations
+make variants PATIENTS=20 PAD=0.5 SLIM=/path/to/concept_slim.tsv
+```
+
+The times are written to `results/variants_raw_p20_s42_n0.5.md`. The letter uses three of its rows: "original" with type checking on, "speedups", and "domain-first". Times vary by machine; the ratios should be similar.
+
+To check that the versions produce identical records, run `make records` with the same settings. For the letter's Spark timings, run `make batching` with them.
+
+Without `SLIM`, the run falls back to made-up vocabulary maps and says so; records are then routed differently, and the times are not comparable.
+
 ## The conflations
 
 | Conflation | Experiment | Held fixed | Reports | Status |
