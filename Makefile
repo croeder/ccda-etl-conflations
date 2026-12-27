@@ -8,6 +8,7 @@
 #   make batching       step1 variants B, F and G on the original package branch: the cost of the production batch selection
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make records        compare the records each package branch produces, value for value
+#   make java           time the Java port on the same documents and compare its records (JDK 17 or later)
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #
@@ -29,13 +30,18 @@ REPEATS  ?= 3
 PKG_REPO ?= https://github.com/croeder/CCDA_OMOP_Conversion_Package.git
 VARIANT_BRANCHES ?= original speedups domain-first
 VARIANT_PKGS = $(addprefix data/pkg/,$(VARIANT_BRANCHES))
+# the Java port, cloned at JAVA_REF unless JAVA_DIR names a local copy
+JAVA_REPO ?= https://github.com/croeder/ccda2omop-java.git
+JAVA_REF  ?= main
+JAVA_DIR  ?= data/pkg/java
+JAVA      ?= java
 
 RAW     = data/raw_p$(PATIENTS)_s$(SEED)
 PADDED  = $(RAW)_n$(PAD)
 CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
-.PHONY: all data parse-split narrative step1 batching variants records report venv
+.PHONY: all data parse-split narrative step1 batching variants records java report venv
 
 all: data parse-split narrative step1 report
 
@@ -102,6 +108,19 @@ records: data | $(VARIANT_PKGS)
 	done
 	@s=0; $(PY) experiments/compare_records.py compare --xml $(PADDED) "$(BASELINE), type checking on=$(RECORDS)/$(BASELINE)-checked.jsonl" \
 	  $(foreach b,$(VARIANT_BRANCHES),"$b, type checking off=$(RECORDS)/$b.jsonl") > $(RECORDS_REPORT) || s=$$?; cat $(RECORDS_REPORT); exit $$s
+
+$(JAVA_DIR)/build/ccda2omop.jar:
+	@[ -d "$(JAVA_DIR)" ] || git clone -q --depth 1 --branch $(JAVA_REF) $(JAVA_REPO) $(JAVA_DIR)
+	$(JAVA_DIR)/build.sh
+
+java: data | $(JAVA_DIR)/build/ccda2omop.jar
+	@[ -f $(RECORDS)/$(BASELINE).jsonl ] || $(MAKE) records
+	@$(PY) experiments/java_convert.py --java-dir $(JAVA_DIR) --java $(JAVA) --xml $(PADDED) --maps $(RECORDS)/maps --records-out $(RECORDS) \
+	  --labels $(VARIANT_BRANCHES) --repeats $(REPEATS) 2>>results/stderr.log > $(or $(RESULTS_DIR),results)/java_$(notdir $(PADDED)).md
+	@cat $(or $(RESULTS_DIR),results)/java_$(notdir $(PADDED)).md
+	@s=0; $(PY) experiments/compare_records.py compare --xml $(PADDED) "Python, $(BASELINE)=$(RECORDS)/$(BASELINE).jsonl" \
+	  "Java, extract first=$(RECORDS)/java-extract-first.jsonl" "Java, domain first=$(RECORDS)/java-domain-first.jsonl" \
+	  > $(or $(RESULTS_DIR),results)/java_records_$(notdir $(PADDED)).md || s=$$?; cat $(or $(RESULTS_DIR),results)/java_records_$(notdir $(PADDED)).md; exit $$s
 
 report:
 	@$(PY) scripts/report.py | tee results/REPORT.md

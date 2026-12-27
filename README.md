@@ -41,6 +41,12 @@ Changes 2 to 4 are compared with type checking off in both branches. `make varia
 | 4. Domain checked before other fields are extracted | `parse-split` | "speedups", "domain-first" |
 | 5. Each Spark batch spread across the cores | `step1` | none: variant F (one core per batch), variant G (all cores) |
 
+## The Java port
+
+[ccda2omop-java](https://github.com/croeder/ccda2omop-java) is a port of the conversion package that reads the package's own configurations. It separates the design from its implementation: the same rules, on the same documents, in another language.
+
+`make java` converts the documents with it on one core, writes the times next to the Python branches' in `results/java_<documents>.md`, and compares every record with the "original" branch's in `results/java_records_<documents>.md`. It clones the port into `data/pkg/java`; to use a local copy, set `JAVA_DIR`. It needs a JDK (17 or later), not only a runtime.
+
 ## The `step1` variants
 
 Each variant converts the same documents with the same package code, on one machine with the same number of cores. Only the machinery around the conversion changes, including the output format, so differences in time come from that machinery.
@@ -80,6 +86,7 @@ Settings, overridable on the command line:
 | `SLIM` | `~/git/_to_delete/concept_slim.tsv` | concept extract (see Vocabulary) |
 | `GO` | (unset) | path to a `ccda2omop` binary, timed alongside Python in `narrative` |
 | `CORES` | all | cores for `step1` |
+| `JAVA_DIR` | `data/pkg/java` | the Java port; cloned at `JAVA_REF` (default `main`) if missing |
 
 `results/<experiment>.csv` holds the latest result for each configuration (input documents, package commit, machine, and the experiment's own settings, such as type checking): a new run of a configuration replaces its rows, and git keeps the earlier ones. `parse_split.py --repeats N` times each conversion N times within one result. `scripts/pack_run.py` saves a run: its table and a manifest under `runs/<run-id>/`, and its documents and records as archives attached to a GitHub release of the same name (the concept extract is never packed). Every row carries a machine description (CPU and cores, not the host name), OS, CPU, core count, Python version and the conversion package's commit, so runs from different machines can sit in one file.
 
@@ -108,7 +115,7 @@ awk -F'\t' 'BEGIN{OFS="\t"} NR>1 && $4 ~ /^(SNOMED|RxNorm|LOINC|ICD10CM|ICD9CM|C
 
 ```
 Makefile              targets above
-experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py, compare_records.py
+experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py, compare_records.py, java_convert.py
 lib/                  bench_common.py (package loading, maps, conversion), results.py (CSV with machine columns)
 scripts/              run_synthea.sh, pad_narrative.py, make_real_concept.py, report.py, size_report.py, combine_docs.py, pack_run.py
 runs/                 one folder per saved run: MANIFEST.json, parse_split.csv, SUMMARY.md
