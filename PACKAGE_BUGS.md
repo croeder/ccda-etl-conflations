@@ -26,17 +26,17 @@ Number 14 affects the 33 Synthea documents used for the benchmarks. The others d
 | 11 | Vital signs that aren't measurements are dropped | records lost | open, [#148](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/148) |
 | 12 | Procedures from Results have no source code | source values lost | open, [#149](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/149) |
 | 13 | Text can end up in a numeric column | invalid values | fixed on `master` |
-| 14 | Problems that aren't in the Condition domain are dropped | records lost | open, no issue yet |
-| 15 | Supplies in Medical Equipment are never read | records lost | open, no issue yet |
-| 16 | One device in Medical Equipment becomes two | duplicate records | open, no issue yet |
-| 17 | Four kinds of social history get no date | dates lost | open, no issue yet |
-| 18 | Planned observations become measurements | false records | open, no issue yet |
-| 19 | A visit's provider and care site ids match nothing | broken keys | open, no issue yet |
-| 20 | A participant in an encounter becomes an observation with no date | dates lost | open, no issue yet |
-| 21 | Two assessments on one day can share an id | ids not unique | open, no issue yet |
-| 22 | Records aren't matched to the visit in the document's header | visits lost | open, no issue yet |
-| 23 | A record's provider is lost, or names nobody | broken keys | open, no issue yet |
-| 24 | Attending providers have no care site or DEA number | values lost | open, no issue yet |
+| 14 | Problems that aren't in the Condition domain are dropped | records lost | open, [#150](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/150) |
+| 15 | Supplies in Medical Equipment are never read | records lost | open, [#151](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/151) |
+| 16 | One device in Medical Equipment becomes two | duplicate records | open, [#152](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/152) |
+| 17 | Four kinds of social history get no date | dates lost | open, [#153](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/153) |
+| 18 | Planned observations become measurements | false records | open, [#154](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/154) |
+| 19 | A visit's provider and care site ids match nothing | broken keys | open, [#155](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/155) |
+| 20 | A participant in an encounter becomes an observation with no date | dates lost | open, [#156](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/156) |
+| 21 | Two assessments on one day can share an id | ids not unique | open, [#157](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/157) |
+| 22 | Records aren't matched to the visit in the document's header | visits lost | open, [#158](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/158) |
+| 23 | A record's provider is lost, or names nobody | broken keys | open, [#159](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/159) |
+| 24 | Attending providers have no care site or DEA number | values lost | open, [#160](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/160) |
 
 ## Records lost
 
