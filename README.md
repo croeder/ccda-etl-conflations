@@ -71,7 +71,7 @@ The result depends on the vocabulary: a code missing from `CONCEPT.csv` has no d
 
 ## A staging layer, built and timed
 
-"Engineering the missing middle" proposes a staging layer between parsing and vocabulary mapping, and doesn't build or time one. `make staged` does, for the Procedures and Results sections. It fills in the paper's sketch of the tables, converts from them to OMOP in SQL with DuckDB, checks that the records match the package's value for value, and times both. [staging/DECISIONS.md](staging/DECISIONS.md) lists what the sketch left to be decided.
+"Engineering the missing middle" proposes a staging layer between parsing and vocabulary mapping, and doesn't build or time one. `make staged` does, for the Procedures, Results and Vital Signs sections. It fills in the paper's sketch of the tables, converts from them to OMOP in SQL with DuckDB, checks that the records match the package's value for value, and times both. [staging/DECISIONS.md](staging/DECISIONS.md) lists what the sketch left to be decided.
 
 The times are for a first run, for a re-run with a new vocabulary, and for a re-run after the adapter or the staging tables change. A third pipeline runs the staged one's code with nothing saved, to separate what storing the staging layer saves from what comes of rewriting the package's general code for a few sections. `experiments/staged.py time --sections results` times one section alone.
 

@@ -1,13 +1,13 @@
 """C-CDA to staging: the format-specific parser the paper calls an adapter, for the
-Procedures and Results sections.
+Procedures, Results and Vital Signs sections.
 
 It reads the same places in the document as the conversion package's configurations for them, and turns
 dates into dates with the package's own function, so a difference in the output comes from the
 design and not from the extraction. It looks up no vocabulary.
 
 Every entry is read once and kept, whatever its mood, status or code, because which of those
-matter depends on the OMOP table, and that isn't known until the code is mapped. A results panel is
-staged as an event of its own, and each result in it points to it.
+matter depends on the OMOP table, and that isn't known until the code is mapped. A panel of results
+or vital signs is staged as an event of its own, and each entry in it points to it.
 """
 from lxml import etree
 
@@ -15,11 +15,14 @@ NS = {'hl7': 'urn:hl7-org:v3'}
 V3, TYPE = '{urn:hl7-org:v3}', '{http://www.w3.org/2001/XMLSchema-instance}type'
 PROCEDURES = ('2.16.840.1.113883.10.20.22.2.7', '2.16.840.1.113883.10.20.22.2.7.1')
 DEVICES = '2.16.840.1.113883.10.20.22.2.23'
-RESULTS = ('2.16.840.1.113883.10.20.22.2.3', '2.16.840.1.113883.10.20.22.2.3.1')
-ALL = ('procedures', 'results')
 UDI = '2.16.840.1.113883.3.3719'
 STATEMENTS = {V3 + 'procedure', V3 + 'act', V3 + 'observation'}
-IN_PANEL = {V3 + 'procedure', V3 + 'observation'}
+# sections made of panels: their templates, the statements read inside a panel, and the event type
+PANELS = {
+    'results': ({'2.16.840.1.113883.10.20.22.2.3', '2.16.840.1.113883.10.20.22.2.3.1'}, {V3 + 'procedure', V3 + 'observation'}, 'result'),
+    'vital_signs': ({'2.16.840.1.113883.10.20.22.2.4', '2.16.840.1.113883.10.20.22.2.4.1'}, {V3 + 'observation'}, 'vital sign'),
+}
+ALL = ('procedures', *PANELS)
 
 SECTIONS = etree.XPath('./hl7:component/hl7:structuredBody/hl7:component/hl7:section', namespaces=NS)
 DEVICE_CODE = etree.XPath('hl7:participant/hl7:participantRole/hl7:playingDevice/hl7:code', namespaces=NS)
@@ -69,13 +72,15 @@ class Adapter:
                     for e in children(section, 'entry', STATEMENTS):
                         number += 1
                         self.entry(e, kind, number, document_id, patient_id)
-            if 'results' in self.sections and templates.intersection(RESULTS):
+            for kind, (roots, inside, _) in PANELS.items():
+                if kind not in self.sections or not templates.intersection(roots):
+                    continue
                 for panel in children(section, 'entry', {V3 + 'organizer'}):
                     number += 1
-                    parent = self.entry(panel, 'results', number, document_id, patient_id)
-                    for e in children(panel, 'component', IN_PANEL):
+                    parent = self.entry(panel, kind, number, document_id, patient_id)
+                    for e in children(panel, 'component', inside):
                         number += 1
-                        self.entry(e, 'results', number, document_id, patient_id, parent)
+                        self.entry(e, kind, number, document_id, patient_id, parent)
 
     def entry(self, e, section, number, document_id, patient_id, parent=None):
         self.event_id += 1
@@ -110,7 +115,7 @@ class Adapter:
         known_text = known.get('value') if known is not None else None
         high, known = self.time(high_text), self.time(known_text)
         self.rows['staging_event'].append((
-            n, patient_id, 'result' if section == 'results' else 'procedure', value or low or high, 'C-CDA', document_id,
+            n, patient_id, PANELS[section][2] if section in PANELS else 'procedure', value or low or high, 'C-CDA', document_id,
             parent, section, statement, number,
             source.get('root') if source is not None else None, source.get('extension') if source is not None else None,
             e.get('moodCode'), status, e.get('negationInd') == 'true', value, low, high, known,

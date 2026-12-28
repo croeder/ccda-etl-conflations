@@ -1,5 +1,5 @@
--- Staging to OMOP for C-CDA Procedures and Results: the vocabulary, the routing and the rules of each OMOP table.
--- Reproduces the records of the conversion package's 13 configurations for these two sections.
+-- Staging to OMOP for C-CDA Procedures, Results and Vital Signs: the vocabulary, the routing and the rules of each OMOP table.
+-- Reproduces the records of the conversion package's 14 configurations for these three sections.
 --
 -- Input: the staging tables and codemap(code_system, code, source_concept_id, domain_id, concept_id).
 
@@ -72,7 +72,8 @@ WITH m AS (
                      py(first_value), py(first_text)) AS value_source_value
     FROM event e LEFT JOIN event_value v USING (event_id)
     WHERE domain_id = 'Measurement' AND ((section = 'procedures' AND (statement = 'procedure' OR (statement = 'act' AND done)))
-           OR (section = 'results' AND statement <> 'organizer'))
+           OR (section = 'results' AND statement <> 'organizer')
+           OR (section = 'vital_signs' AND statement = 'observation'))
 )
 SELECT DISTINCT
        row_id(concat_ws('|', py(patient_id), 'None', py(code), py(code_system), py(t::DATE), py(t), py(result_value),
@@ -85,7 +86,7 @@ SELECT DISTINCT
        CASE statement WHEN 'act' THEN NULL ELSE source_concept_id END AS measurement_source_concept_id,
        unit AS unit_source_value, value_source_value, data_partner_id, filename,
        CASE WHEN section = 'procedures' THEN 'MEASUREMENT-from-procedure_' || statement
-            WHEN statement = 'observation' THEN 'MEASUREMENT-from-results_organizer_observation'
+            WHEN statement = 'observation' THEN 'MEASUREMENT-from-' || section || '_organizer_observation'
             ELSE 'MEASUREMENT-from-results_procedure' END AS cfg_name, document_id,
        CASE statement WHEN 'act' THEN 'RESULTS' END AS source_section
 FROM m;
@@ -132,7 +133,7 @@ WITH d AS (
     JOIN event_code c ON c.event_id = e.event_id AND c.code_type = 'device'
     JOIN codemap m ON m.code_system = c.code_system AND m.code = c.code
     LEFT JOIN staging_device_detail x ON x.event_id = e.event_id
-    WHERE section <> 'results' AND statement = 'procedure' AND m.domain_id = 'Device'
+    WHERE section IN ('procedures', 'devices') AND statement = 'procedure' AND m.domain_id = 'Device'
 )
 SELECT DISTINCT
        row_id(concat_ws('|', py(patient_id), py(provider_id), py(code), py(code_system), py(s::DATE), py(s), py(end_date),

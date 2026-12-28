@@ -79,7 +79,7 @@ def entries():
 
 
 def panel(body):
-    """The same entries as results in one panel, whose own code, status and time must not reach them."""
+    """The same entries inside one panel, whose own code, status and time must not reach them."""
     body = body.replace('<entry>', '<component>').replace('</entry>', '</component>')
     return (f'<entry><organizer classCode="BATTERY" moodCode="EVN"><id root="panel"/><code code="m" codeSystem="{SNOMED}"/>'
             f'<statusCode code="completed"/>{TIMES[1]}{body}</organizer></entry>')
@@ -105,7 +105,8 @@ class SameRecords(unittest.TestCase):
                     'repeats.xml': document(section('7', entry('procedure', 'p', id='<id root="same"/>', time=TIMES[1]) * 3)),
                     'devices.xml': document(section('23', body())), 'results.xml': document(section('3', panel(body())), section('3.1', panel(body()) + panel('')), section('3 3.1', panel(body()))),
                     'mixed.xml': document(section('7 3', body() + panel(body()))),
-                    'loose.xml': document(section('3', body())), 'other.xml': document(section('4', panel(body()))),
+                    'loose.xml': document(section('3', body())), 'other.xml': document(section('5', panel(body()))),
+                    'vitals.xml': document(section('4', panel(body())), section('4.1', panel(body())), section('4 4.1 3', panel(body()))),
                     'empty.xml': document()}
         names = list(cls.docs)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -141,14 +142,15 @@ class SameRecords(unittest.TestCase):
     def test_no_provider_or_visit(self):
         self.check({})
 
-    def test_results_point_to_their_panel(self):
+    def test_entries_point_to_their_panel(self):
         staged = sp.Staged(':memory:', self.direct.to_datetime)
         two = panel(entry('observation', 'm') + entry('procedure', 'p')) + panel(entry('observation', 'o'))
-        staged.fill([sp.parse(document(section('3', two), section('7', entry('procedure', 'p'))))], [{'person_id': [9]}], ['a.xml'],
+        staged.fill([sp.parse(document(section('3', two), section('7', entry('procedure', 'p')),
+                                      section('4', panel(entry('observation', 'm') + entry('procedure', 'p')))))], [{'person_id': [9]}], ['a.xml'],
                     self.direct.partner)
         rows = staged.db.execute('SELECT event_id, parent_event_id, statement FROM staging_event ORDER BY event_id').fetchall()
         self.assertEqual(rows, [(1, None, 'organizer'), (2, 1, 'observation'), (3, 1, 'procedure'), (4, None, 'organizer'),
-                                (5, 4, 'observation'), (6, None, 'procedure')])
+                                (5, 4, 'observation'), (6, None, 'procedure'), (7, None, 'organizer'), (8, 7, 'observation')])
 
 
 if __name__ == '__main__':

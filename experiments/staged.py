@@ -1,8 +1,8 @@
-"""A staging layer for two C-CDA sections, Procedures and Results: does it give the same OMOP records, and when is it faster?
+"""A staging layer for three C-CDA sections, Procedures, Results and Vital Signs: does it give the same OMOP records, and when is it faster?
 
 "Engineering the missing middle" (doi:10.1093/jamia/ocag193) proposes a staging layer between the
 parser and the vocabulary mapping, and sketches one in its Table 1. This experiment fills in that
-sketch for Procedures, the paper's own example, and for Results, and converts both to OMOP in SQL (DuckDB).
+sketch for Procedures, the paper's own example, and for Results and Vital Signs, and converts them to OMOP in SQL (DuckDB).
 
   compare   convert the documents both ways and compare every field of every record
   time      time both ways, for a first run and for the two kinds of re-run
@@ -18,7 +18,7 @@ rewriting the package's general code as an adapter for a few sections.
 usage: python3 experiments/staged.py compare --src <package src> --xml <dir> [--concept CONCEPT.csv]
        python3 experiments/staged.py time    --src <package src> --xml <dir> [--concept CONCEPT.csv]
               [--repeats N] [--db staging.duckdb]
-       --sections procedures,results limits either step to one of the sections
+       --sections results limits either step to one section; separate several with commas
 """
 import argparse, contextlib, datetime, importlib, os, re, statistics, sys, time
 from collections import Counter, defaultdict
@@ -27,7 +27,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path[:0] = [os.path.join(ROOT, 'lib'), os.path.join(ROOT, 'staging')]
 import bench_common as bc
 
-TEMPLATES = {'procedures': '10.20.22.2.7', 'results': '10.20.22.2.3'}     # a configuration's path names its section's template
+# a configuration's path names its section's template
+TEMPLATES = {'procedures': '10.20.22.2.7', 'results': '10.20.22.2.3', 'vital_signs': '10.20.22.2.4'}
 CONTEXT = ('person_id', 'provider_id', 'visit_occurrence_id')
 TABLES = ('procedure_occurrence', 'measurement', 'observation', 'device_exposure')
 
