@@ -61,6 +61,14 @@ Changes 2 to 4 are compared with type checking off in both branches. `make varia
 | 4. Domain checked before other fields are extracted | `parse-split` | "speedups", "domain-first" |
 | 5. Each Spark batch spread across the cores | `step1` | none: variant F (one core per batch), variant G (all cores) |
 
+## What became of each entry
+
+`make account` asks a different question: when a source entry has no OMOP row, why not? It runs the unchanged `original` package and gives each clinical entry in the documents one outcome: kept, dropped as a repeat, rejected by every configuration that read it, or never read. It finds the entries by walking the document, not with the package's own paths, so it also counts what the package never looks at.
+
+It uses no staging layer. The converter already decides each row's fate while it runs; this writes the decision down for each entry. The run stops if the rows it follows don't add up to the package's output. The report goes to `results/account_<documents>.md`, with one line per entry in `data/entries_<documents>.csv`. The outcomes are defined in [account_entries.py](experiments/account_entries.py).
+
+The result depends on the vocabulary: a code missing from `CONCEPT.csv` has no domain, so its entries are rejected.
+
 ## The `step1` variants
 
 Each variant converts the same documents with the same package code, on one machine with the same number of cores. Only the machinery around the conversion changes, including the output format, so differences in time come from that machinery.

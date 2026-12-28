@@ -10,6 +10,7 @@
 #                       the fastest Python (domain-first, type checking off) and with the Java port
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make records        compare the records each package branch produces, value for value
+#   make account        what became of each source entry: the row it became, or why it has none
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #
@@ -57,7 +58,7 @@ CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
 .DELETE_ON_ERROR:
-.PHONY: FORCE vocab all data parse-split narrative step1 batching designs variants records report venv
+.PHONY: FORCE vocab all data parse-split narrative step1 batching designs variants records account report venv
 
 all: data parse-split narrative step1 report
 
@@ -157,6 +158,11 @@ records: data | $(VARIANT_PKGS)
 	done
 	@s=0; $(PY) experiments/compare_records.py compare --xml $(PADDED) "$(BASELINE), type checking on=$(RECORDS)/$(BASELINE)-checked.jsonl" \
 	  $(foreach b,$(VARIANT_BRANCHES),"$b, type checking off=$(RECORDS)/$b.jsonl") > $(RECORDS_REPORT) || s=$$?; cat $(RECORDS_REPORT); exit $$s
+
+account: data | data/pkg/$(BASELINE)
+	$(PY) experiments/account_entries.py --src data/pkg/$(BASELINE)/src --xml $(PADDED) $(CONCEPT_ARG) \
+	  --entries data/entries_$(notdir $(PADDED)).csv > $(or $(RESULTS_DIR),results)/account_$(notdir $(PADDED)).md 2>>results/stderr.log
+	@sed -n '1,/^## By section/p' $(or $(RESULTS_DIR),results)/account_$(notdir $(PADDED)).md
 
 report:
 	@$(PY) scripts/report.py | tee results/REPORT.md
