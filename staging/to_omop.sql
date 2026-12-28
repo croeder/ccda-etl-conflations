@@ -1,5 +1,6 @@
--- Staging to OMOP for C-CDA Procedures, Results and Vital Signs: the vocabulary, the routing and the rules of each OMOP table.
--- Reproduces the records of the conversion package's 14 configurations for these three sections.
+-- Staging to OMOP for C-CDA Procedures, Results, Vital Signs and Medications: the vocabulary, the routing and the rules of each OMOP table.
+-- Reproduces the records of the conversion package's configurations for these four sections. One of them, for dispenses, can match no valid
+-- document, so there is nothing to reproduce and no rule for it here; the supplies are staged [D15].
 --
 -- Input: the staging tables and codemap(code_system, code, source_concept_id, domain_id, concept_id).
 
@@ -23,7 +24,9 @@ SELECT e.*, d.filename, d.data_partner_id, d.provider_id, d.visit_occurrence_id,
        c.code, c.code_system, m.domain_id, m.concept_id, m.source_concept_id
 FROM staging_event e
 JOIN staging_document d USING (document_id)
-LEFT JOIN event_code c ON c.event_id = e.event_id AND c.code_type = 'event'
+-- a medication's code is its product's
+LEFT JOIN event_code c ON c.event_id = e.event_id
+      AND c.code_type = CASE section WHEN 'medications' THEN 'product' ELSE 'event' END
 LEFT JOIN codemap m ON m.code_system = c.code_system AND m.code = c.code;
 
 CREATE OR REPLACE TEMP TABLE event_value AS
@@ -123,24 +126,79 @@ SELECT DISTINCT
        document_id
 FROM o;
 
+CREATE OR REPLACE TABLE drug_exposure AS
+WITH x AS (
+    SELECT e.*, clip(m.route_code) AS route_code, clip(m.route_system) AS route_system, clip(m.dose_unit) AS dose_unit,
+           TRY_CAST(m.dose AS DOUBLE) AS quantity, r.concept_id AS route_concept_id, t.code_system AS translation_system,
+           coalesce(time_low_known, time_value, time_high) AS s,
+           coalesce(time_high_known, time_value, time_low_known)::DATE AS end_date,
+           coalesce(end_of_day(time_high_known, time_high_known_day_only), end_of_day(time_value, time_value_day_only),
+                    end_of_day(time_low_known, time_low_known_day_only)) AS end_time
+    FROM event e
+    LEFT JOIN staging_medication_detail m USING (event_id)
+    LEFT JOIN codemap r ON r.code_system = clip(m.route_system) AND r.code = clip(m.route_code)
+    LEFT JOIN event_code t ON t.event_id = e.event_id AND t.code_type = 'translation'
+    WHERE section = 'medications' AND parent_event_id IS NULL AND e.domain_id = 'Drug' AND mood_code = 'EVN'
+)
+SELECT DISTINCT
+       -- the package looks for the translation's code in the wrong place, so only its code system reaches the id
+       row_id(concat_ws('|', py(patient_id), py(provider_id), py(code), py(code_system), 'None', py(translation_system),
+                        py(s::DATE), py(s), py(end_date), py(end_time), py(quantity), py(id_root), py(id_extension))) AS drug_exposure_id,
+       patient_id::BIGINT AS person_id, concept_id AS drug_concept_id, s::DATE AS drug_exposure_start_date,
+       s AS drug_exposure_start_datetime, end_date AS drug_exposure_end_date, end_time AS drug_exposure_end_datetime,
+       coalesce(time_high_known, time_value_known)::DATE AS verbatim_end_date, 32818 AS drug_type_concept_id, '' AS stop_reason,
+       NULL AS refills, quantity, NULL AS days_supply, NULL AS sig, route_concept_id, NULL AS lot_number, provider_id,
+       visit_occurrence_id, NULL AS visit_detail_id, join_code(code, code_system) AS drug_source_value,
+       source_concept_id AS drug_source_concept_id, join_code(route_code, route_system) AS route_source_value,
+       dose_unit AS dose_unit_source_value, data_partner_id, filename, 'Medication_medication_activity' AS cfg_name, document_id
+FROM x;
+
+-- Five configurations make devices, each with its own order of times [D4].
 CREATE OR REPLACE TABLE device_exposure AS
 WITH d AS (
-    SELECT e.* EXCLUDE (code, code_system, domain_id, concept_id, source_concept_id), c.code, c.code_system, m.concept_id,
-           m.source_concept_id, clip(x.unique_device_id) AS unique_device_id,
-           coalesce(time_low, time_value) AS s,                           -- low first, unlike the other tables [D4]
-           time_high_known::DATE AS end_date, end_of_day(time_high_known, time_high_known_day_only) AS end_time
+    SELECT 'DEVICE-from-procedures' AS cfg_name, e.event_id, patient_id, provider_id, visit_occurrence_id, data_partner_id,
+           filename, document_id, id_root, id_extension, c.code, c.code_system, m.concept_id, m.source_concept_id,
+           coalesce(time_low, time_value)::DATE AS s_date, coalesce(time_low, time_value) AS s,
+           time_high_known::DATE AS end_date, end_of_day(time_high_known, time_high_known_day_only) AS end_time,
+           NULL::VARCHAR AS quantity
     FROM event e
     JOIN event_code c ON c.event_id = e.event_id AND c.code_type = 'device'
     JOIN codemap m ON m.code_system = c.code_system AND m.code = c.code
-    LEFT JOIN staging_device_detail x ON x.event_id = e.event_id
     WHERE section IN ('procedures', 'devices') AND statement = 'procedure' AND m.domain_id = 'Device'
+    UNION ALL
+    -- two configurations read the same medication when the section's entries are optional, so it becomes two devices [D13]
+    SELECT 'DEVICE-from-medications_consumable', event_id, patient_id, provider_id, visit_occurrence_id, data_partner_id,
+           filename, document_id, id_root, id_extension, code, code_system, concept_id, source_concept_id,
+           coalesce(time_value, time_low, time_high)::DATE, coalesce(time_low, time_high),
+           coalesce(time_value, time_low, time_high)::DATE,
+           coalesce(end_of_day(time_low, time_low_day_only), end_of_day(time_high, time_high_day_only)), NULL
+    FROM event WHERE section = 'medications' AND parent_event_id IS NULL AND domain_id = 'Device' AND entries_optional
+    UNION ALL
+    SELECT 'DEVICE-from-medications_substance_administration', event_id, patient_id, provider_id, visit_occurrence_id,
+           data_partner_id, filename, document_id, id_root, id_extension, code, code_system, concept_id, source_concept_id,
+           coalesce(time_low, time_value)::DATE, coalesce(time_low, time_value), NULL, NULL, NULL
+    FROM event WHERE section = 'medications' AND parent_event_id IS NULL AND domain_id = 'Device'
+    UNION ALL
+    -- inside another medication: the outer one gives the id, and the times the inner one lacks
+    SELECT CASE e.statement WHEN 'supply' THEN 'DEVICE-from-medications_supply'
+                            ELSE 'DEVICE-from-medications_nested_substanceAdministration' END,
+           e.event_id, e.patient_id, e.provider_id, e.visit_occurrence_id, e.data_partner_id, e.filename, e.document_id,
+           p.id_root, p.id_extension, e.code, e.code_system, e.concept_id, e.source_concept_id,
+           coalesce(e.time_low, p.time_low, p.time_value)::DATE, coalesce(e.time_low, p.time_low, p.time_value),
+           coalesce(e.time_high_known, p.time_high_known)::DATE,
+           coalesce(end_of_day(e.time_high_known, e.time_high_known_day_only), end_of_day(p.time_high_known, p.time_high_known_day_only)),
+           clip(CASE e.statement WHEN 'supply' THEN x.quantity ELSE x.dose END)
+    FROM event e
+    JOIN event p ON p.event_id = e.parent_event_id
+    LEFT JOIN staging_medication_detail x ON x.event_id = e.event_id
+    WHERE e.section = 'medications' AND e.domain_id = 'Device'
 )
 SELECT DISTINCT
-       row_id(concat_ws('|', py(patient_id), py(provider_id), py(code), py(code_system), py(s::DATE), py(s), py(end_date),
+       row_id(concat_ws('|', py(patient_id), py(provider_id), py(code), py(code_system), py(s_date), py(s), py(end_date),
                         py(end_time), py(id_root), py(id_extension))) AS device_exposure_id,
-       patient_id::BIGINT AS person_id, concept_id AS device_concept_id, s::DATE AS device_exposure_start_date,
+       patient_id::BIGINT AS person_id, concept_id AS device_concept_id, s_date AS device_exposure_start_date,
        s AS device_exposure_start_datetime, end_date AS device_exposure_end_date, end_time AS device_exposure_end_datetime,
-       32817 AS device_type_concept_id, unique_device_id, NULL AS quantity, provider_id, visit_occurrence_id,
+       32817 AS device_type_concept_id, clip(u.unique_device_id) AS unique_device_id, quantity, provider_id, visit_occurrence_id,
        NULL AS visit_detail_id, join_code(code, code_system) AS device_source_value,
-       source_concept_id AS device_source_concept_id, data_partner_id, filename, 'DEVICE-from-procedures' AS cfg_name, document_id
-FROM d;
+       source_concept_id AS device_source_concept_id, data_partner_id, filename, clip(cfg_name) AS cfg_name, document_id
+FROM d LEFT JOIN staging_device_detail u USING (event_id);

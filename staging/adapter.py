@@ -1,5 +1,5 @@
 """C-CDA to staging: the format-specific parser the paper calls an adapter, for the
-Procedures, Results and Vital Signs sections.
+Procedures, Results, Vital Signs and Medications sections.
 
 It reads the same places in the document as the conversion package's configurations for them, and turns
 dates into dates with the package's own function, so a difference in the output comes from the
@@ -7,7 +7,8 @@ design and not from the extraction. It looks up no vocabulary.
 
 Every entry is read once and kept, whatever its mood, status or code, because which of those
 matter depends on the OMOP table, and that isn't known until the code is mapped. A panel of results
-or vital signs is staged as an event of its own, and each entry in it points to it.
+or vital signs is staged as an event of its own, and each entry in it points to it, and so are the supplies and
+administrations inside a medication.
 """
 from lxml import etree
 
@@ -22,20 +23,28 @@ PANELS = {
     'results': ({'2.16.840.1.113883.10.20.22.2.3', '2.16.840.1.113883.10.20.22.2.3.1'}, {V3 + 'procedure', V3 + 'observation'}, 'result'),
     'vital_signs': ({'2.16.840.1.113883.10.20.22.2.4', '2.16.840.1.113883.10.20.22.2.4.1'}, {V3 + 'observation'}, 'vital sign'),
 }
-ALL = ('procedures', *PANELS)
+MEDICATIONS, MEDICATIONS_REQUIRED = '2.16.840.1.113883.10.20.22.2.1', '2.16.840.1.113883.10.20.22.2.1.1'
+ADMINISTRATION, SUPPLY = V3 + 'substanceAdministration', V3 + 'supply'
+ALL = ('procedures', *PANELS, 'medications')
+EVENT_TYPES = {'procedures': 'procedure', 'devices': 'procedure', 'medications': 'medication', **{k: v[2] for k, v in PANELS.items()}}
 
 SECTIONS = etree.XPath('./hl7:component/hl7:structuredBody/hl7:component/hl7:section', namespaces=NS)
 DEVICE_CODE = etree.XPath('hl7:participant/hl7:participantRole/hl7:playingDevice/hl7:code', namespaces=NS)
 DEVICE_ID = etree.XPath(f'hl7:participant/hl7:participantRole/hl7:id[@root="{UDI}"]', namespaces=NS)
+PRODUCT = etree.XPath('(hl7:consumable | hl7:product)/hl7:manufacturedProduct', namespaces=NS)
+MATERIAL_CODE = etree.XPath('hl7:manufacturedMaterial/hl7:code', namespaces=NS)
+PRODUCT_ID = etree.XPath(f'hl7:id[@root="{UDI}"]', namespaces=NS)
 
 COLUMNS = {
     'staging_event': ['event_id', 'patient_id', 'event_type', 'start_datetime', 'source_format', 'document_id',
-                      'parent_event_id', 'section',
+                      'parent_event_id', 'section', 'entries_optional',
                       'statement', 'statement_number', 'source_id_root', 'source_id_extension', 'mood_code', 'status_code',
-                      'negated', 'time_value', 'time_low', 'time_high', 'time_high_known', 'time_high_day_only',
+                      'negated', 'time_value', 'time_value_known', 'time_low', 'time_low_known', 'time_high', 'time_high_known',
+                      'time_value_day_only', 'time_low_day_only', 'time_low_known_day_only', 'time_high_day_only',
                       'time_high_known_day_only'],
     'staging_event_code': ['event_id', 'code_value', 'code_system', 'code_type', 'code_display'],
     'staging_measurement_detail': ['event_id', 'result_value', 'result_unit', 'ref_range', 'first_value', 'first_value_text'],
+    'staging_medication_detail': ['event_id', 'route_code', 'route_system', 'dose', 'dose_unit', 'quantity'],
     'staging_device_detail': ['event_id', 'unique_device_id'],
 }
 
@@ -49,6 +58,17 @@ def children(e, wrapper, tags):
     """The statements inside each of e's entry or component elements."""
     for w in e.iterchildren(V3 + wrapper):
         yield from w.iterchildren(*tags)
+
+
+def value_of(e):
+    return e.get('value') if e is not None else None
+
+
+def number(text):
+    try:
+        return float(text) if text is not None else None
+    except ValueError:
+        return None
 
 
 class Adapter:
@@ -81,12 +101,20 @@ class Adapter:
                     for e in children(panel, 'component', inside):
                         number += 1
                         self.entry(e, kind, number, document_id, patient_id, parent)
+            if 'medications' in self.sections and templates.intersection((MEDICATIONS, MEDICATIONS_REQUIRED)):
+                optional = MEDICATIONS in templates
+                for e in children(section, 'entry', {ADMINISTRATION}):
+                    number += 1
+                    parent = self.entry(e, 'medications', number, document_id, patient_id, None, optional)
+                    for inner in children(e, 'entryRelationship', {ADMINISTRATION, SUPPLY}):
+                        number += 1
+                        self.entry(inner, 'medications', number, document_id, patient_id, parent, optional)
 
-    def entry(self, e, section, number, document_id, patient_id, parent=None):
+    def entry(self, e, section, number, document_id, patient_id, parent=None, optional=None):
         self.event_id += 1
         n, statement = self.event_id, e.tag[len(V3):]
         code = status = source = None
-        low = high = known = None
+        low = low_known = high = high_known = None
         times, values, participant = [], [], False
         for c in e.iterchildren():
             if c.tag == V3 + 'code' and code is None:
@@ -105,21 +133,24 @@ class Adapter:
             for c in t.iterchildren(V3 + 'low', V3 + 'high'):
                 if c.tag == V3 + 'low':
                     low = c if low is None else low
+                    if low_known is None and c.get('nullFlavor') != 'UNK':
+                        low_known = c
                 else:
                     high = c if high is None else high
-                    if known is None and c.get('nullFlavor') != 'UNK':
-                        known = c
-        value = self.time(times[0].get('value')) if times else None
-        low = self.time(low.get('value')) if low is not None else None
-        high_text = high.get('value') if high is not None else None
-        known_text = known.get('value') if known is not None else None
-        high, known = self.time(high_text), self.time(known_text)
+                    if high_known is None and c.get('nullFlavor') != 'UNK':
+                        high_known = c
+        # as written: value, value known, low, low known, high, high known
+        written = [value_of(x) for x in (times[0] if times else None,
+                                         next((t for t in times if t.get('nullFlavor') != 'UNK'), None),
+                                         low, low_known, high, high_known)]
+        read = {t: self.time(t) for t in set(written)}
+        value, value_known, low, low_known, high, high_known = (read[t] for t in written)
         self.rows['staging_event'].append((
-            n, patient_id, PANELS[section][2] if section in PANELS else 'procedure', value or low or high, 'C-CDA', document_id,
-            parent, section, statement, number,
+            n, patient_id, EVENT_TYPES[section], value or low or high, 'C-CDA', document_id,
+            parent, section, optional, statement, number,
             source.get('root') if source is not None else None, source.get('extension') if source is not None else None,
-            e.get('moodCode'), status, e.get('negationInd') == 'true', value, low, high, known,
-            day_only(high_text), day_only(known_text)))
+            e.get('moodCode'), status, e.get('negationInd') == 'true', value, value_known, low, low_known, high,
+            high_known, *(day_only(written[i]) for i in (0, 2, 3, 4, 5))))
         if code is not None:
             self.code(n, code, 'event')
         if participant:
@@ -131,14 +162,32 @@ class Adapter:
                 self.rows['staging_device_detail'].append((n, udi[0].get('extension')))
         if values:
             self.values(n, values)
+        if section == 'medications':
+            self.medication(n, e)
         return n
+
+    def medication(self, n, e):
+        product = PRODUCT(e)
+        if product:
+            code, udi = MATERIAL_CODE(product[0]), PRODUCT_ID(product[0])
+            if code:
+                self.code(n, code[0], 'product')
+                translation = code[0].find(V3 + 'translation')
+                if translation is not None:
+                    self.code(n, translation, 'translation')
+            if udi:
+                self.rows['staging_device_detail'].append((n, udi[0].get('extension')))
+        route, dose, quantity = (e.find(V3 + x) for x in ('routeCode', 'doseQuantity', 'quantity'))
+        if route is not None or dose is not None or quantity is not None:
+            self.rows['staging_medication_detail'].append((
+                n, route.get('code') if route is not None else None, route.get('codeSystem') if route is not None else None,
+                value_of(dose), dose.get('unit') if dose is not None else None, value_of(quantity)))
 
     def values(self, n, values):
         first = values[0]
         pq = next((v for v in values if v.get(TYPE) == 'PQ'), None)
-        number = pq.get('value') if pq is not None else None
         self.rows['staging_measurement_detail'].append((
-            n, float(number) if number is not None else None, first.get('unit'), None, first.get('value'),
+            n, number(value_of(pq)), first.get('unit'), None, first.get('value'),
             ''.join(first.itertext())))
         self.code(n, first, 'value_first')
         for kind in ('CE', 'CD'):
