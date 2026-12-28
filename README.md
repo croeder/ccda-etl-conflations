@@ -69,6 +69,12 @@ It uses no staging layer. The converter already decides each row's fate while it
 
 The result depends on the vocabulary: a code missing from `CONCEPT.csv` has no domain, so its entries are rejected.
 
+## A staging layer, built and timed
+
+"Engineering the missing middle" proposes a staging layer between parsing and vocabulary mapping, and doesn't build or time one. `make staged` does, for the Procedures section. It fills in the paper's sketch of the tables, converts from them to OMOP in SQL with DuckDB, checks that the records match the package's value for value, and times both. [staging/DECISIONS.md](staging/DECISIONS.md) lists what the sketch left to be decided.
+
+The times are for a first run, for a re-run with a new vocabulary, and for a re-run after the adapter or the staging tables change. A third pipeline runs the staged one's code with nothing saved, to separate what storing the staging layer saves from what comes of rewriting the package's general code for one section.
+
 ## The `step1` variants
 
 Each variant converts the same documents with the same package code, on one machine with the same number of cores. Only the machinery around the conversion changes, including the output format, so differences in time come from that machinery.

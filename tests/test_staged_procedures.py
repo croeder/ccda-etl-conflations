@@ -1,0 +1,135 @@
+"""The staged Procedures pipeline must give the package's records on entries Synthea never makes:
+other statements, moods and statuses, time ranges, values, units, devices, and missing or odd parts.
+
+Needs duckdb, pandas and the package in data/pkg/domain-first (`make records` puts it there); skipped without them.
+
+run: .venv/bin/python -m unittest discover -s tests -v
+"""
+import contextlib, io, itertools, os, sys, unittest
+from collections import Counter
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+SRC = os.path.join(ROOT, 'data', 'pkg', 'domain-first', 'src')
+sys.path.insert(0, os.path.join(ROOT, 'experiments'))
+try:
+    import duckdb, pandas  # noqa: F401
+    import staged_procedures as sp
+except ImportError:
+    sp = None
+
+SNOMED, UCUM = '2.16.840.1.113883.6.96', '2.16.840.1.113883.6.8'
+DOMAINS = {'p': 'Procedure', 'm': 'Measurement', 'o': 'Observation', 'd': 'Device', 'c': 'Condition'}
+CODES = {(SNOMED, k): [{'source_concept_id': i, 'target_domain_id': d, 'target_concept_id': 100 + i}]
+         for i, (k, d) in enumerate(DOMAINS.items(), 1)}
+CODES[SNOMED, 'v'] = [{'source_concept_id': 20, 'target_domain_id': 'Meas Value', 'target_concept_id': 120}]
+CODES[SNOMED, 'w'] = [{'source_concept_id': 21, 'target_domain_id': 'Meas Value', 'target_concept_id': 121}]
+CODES[UCUM, 'mg'] = [{'source_concept_id': 30, 'target_domain_id': 'Unit', 'target_concept_id': 130}]
+
+TIMES = ['', '<effectiveTime value="20200102030405"/>', '<effectiveTime value="20200102"/>',
+         '<effectiveTime value="20200102030405-0700"/>', '<effectiveTime value="not a date"/>',
+         '<effectiveTime><low value="20200102"/><high value="20200105"/></effectiveTime>',
+         '<effectiveTime><high value="20200105"/></effectiveTime>',
+         '<effectiveTime><low value="20200102"/><high nullFlavor="UNK"/></effectiveTime>',
+         '<effectiveTime value="20200103"><low value="20200102"/><high value="20200105101112"/></effectiveTime>']
+VALUES = ['', '<value xsi:type="PQ" value="5" unit="mg"/>', '<value xsi:type="PQ" value="5.25" unit="unknown"/>',
+          f'<value xsi:type="CD" code="v" codeSystem="{SNOMED}"/>', f'<value xsi:type="CE" code="w" codeSystem="{SNOMED}"/>',
+          f'<value xsi:type="CD" code="v" codeSystem="{SNOMED}"/><value xsi:type="CE" code="w" codeSystem="{SNOMED}"/>',
+          '<value xsi:type="CD" code="nowhere" codeSystem="x"/>', '<value xsi:type="ST">some\ntext</value>',
+          '<value xsi:type="ST">' + 'long ' * 20 + '</value>', '<value xsi:type="INT" value="3"/>',
+          '<value xsi:type="INT" value="3"/><value xsi:type="PQ" value="4" unit="mg"/>']
+IDS = [None, '', '<id nullFlavor="UNK"/><id root="second"/>', '<id root="' + 'x' * 60 + '"/>']
+STATUS = ['<statusCode code="completed"/>', '<statusCode code="active"/>', '<statusCode code="aborted"/>', '']
+DEVICES = ['', f'<participant><participantRole><id root="2.16.840.1.113883.3.3719" extension="udi"/><playingDevice>'
+               f'<code code="d" codeSystem="{SNOMED}"/></playingDevice></participantRole></participant>',
+           f'<participant><participantRole><playingDevice><code code="p" codeSystem="{SNOMED}"/></playingDevice>'
+           '</participantRole></participant>']
+
+
+serial = itertools.count(1)
+
+
+def entry(tag, code, mood='EVN', status=STATUS[0], time=None, value='', id=None, device='', negated=''):
+    # The package drops repeated rows, so entries that differ only in what is being tested would hide each other.
+    # Every entry therefore gets its own id, or its own time when the id is what is being tested.
+    n = next(serial)
+    if id is None:
+        id = f'<id root="r" extension="{n}"/>'
+    if time is None:
+        time = f'<effectiveTime value="{2000 + n // 86400:04d}0102{n // 3600 % 24:02d}{n // 60 % 60:02d}{n % 60:02d}"/>'
+    system = f' codeSystem="{SNOMED}"' if code != 'nosystem' else ''
+    code = f'<code code="{code}"{system}/>' if code else ''
+    return (f'<entry><{tag} classCode="X" moodCode="{mood}"{negated}>{id}{code}{status}{time}{value}{device}</{tag}></entry>')
+
+
+def entries():
+    tags, codes = ('procedure', 'act', 'observation'), list(DOMAINS) + ['unmapped', 'nosystem', '']
+    for tag, code in itertools.product(tags, codes):
+        for t in TIMES:
+            yield entry(tag, code, time=t)
+        for v in VALUES:
+            yield entry(tag, code, value=v)
+        for i in IDS:
+            yield entry(tag, code, id=i)
+        for mood, s in itertools.product(('EVN', 'INT'), STATUS):
+            yield entry(tag, code, mood=mood, status=s)
+        for d, t in itertools.product(DEVICES, TIMES):
+            yield entry(tag, code, device=d, time=t)
+        yield entry(tag, code, negated=' negationInd="true"')
+
+
+def section(template, body):
+    return f'<component><section><templateId root="2.16.840.1.113883.10.20.22.2.{template}"/>{body}</section></component>'
+
+
+def document(*sections):
+    return ('<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            '<component><structuredBody>' + ''.join(sections) + '</structuredBody></component></ClinicalDocument>')
+
+
+@unittest.skipUnless(sp and os.path.isdir(SRC), 'needs duckdb, pandas and data/pkg/domain-first')
+class SameRecords(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        def body():
+            return ''.join(entries())
+        cls.docs = {'both.xml': document(section('7', body()), section('7.1', body())),
+                    'repeats.xml': document(section('7', entry('procedure', 'p', id='<id root="same"/>', time=TIMES[1]) * 3)),
+                    'devices.xml': document(section('23', body())), 'other.xml': document(section('3', body())),
+                    'empty.xml': document()}
+        names = list(cls.docs)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            cls.direct = sp.Direct(SRC, (CODES, CODES, CODES, {n: 9 + i for i, n in enumerate(names)}, {n: 7 for n in names}))
+
+    def both(self, context):
+        names, trees = list(self.docs), [sp.parse(t) for t in self.docs.values()]
+        contexts = [dict(context, person_id=[9 + i]) for i in range(len(names))]
+        with contextlib.redirect_stdout(io.StringIO()):
+            direct = Counter((i, sp.key(r)) for i, (t, n, c) in enumerate(zip(trees, names, contexts))
+                             for rows in self.direct.convert(t, n, c).values() for r in rows)
+            staged = sp.Staged(':memory:', self.direct.to_datetime)
+            staged.fill(trees, contexts, names, self.direct.partner)
+        staged.vocabulary(CODES)
+        staged.sql('to_omop.sql')
+        return direct, Counter((i, sp.key(r)) for i, r in staged.records())
+
+    def check(self, context):
+        direct, staged = self.both(context)
+        configs = {dict((k, v) for k, _, v in r)['cfg_name'] for _, r in direct}
+        self.assertEqual(configs, set(self.direct.configs), 'some configuration made no record, so it was not tested')
+        missing, extra = direct - staged, staged - direct
+        detail = [(sorted(set(m[1]) - set(x[1])), sorted(set(x[1]) - set(m[1]))) for m, x in zip(sorted(missing), sorted(extra))]
+        self.assertFalse(missing or extra, f'{sum(missing.values())} missing, {sum(extra.values())} extra of '
+                                           f'{sum(direct.values())}; first: {detail[:2]}')
+
+    def test_one_provider_and_visit(self):
+        self.check({'provider_id': [5], 'visit_occurrence_id': [6]})
+
+    def test_several_providers_and_visits(self):
+        self.check({'provider_id': [5, 6], 'visit_occurrence_id': [6, 7]})
+
+    def test_no_provider_or_visit(self):
+        self.check({})
+
+
+if __name__ == '__main__':
+    unittest.main()
