@@ -1,6 +1,6 @@
 # Bugs found in the conversion package
 
-Found in December 2026 while reproducing the package's records through a staging layer ([staging/DECISIONS.md](staging/DECISIONS.md)). That has covered five sections: Procedures, Results, Vital Signs, Medications and Problems.
+Found in December 2026 while reproducing the package's records through a staging layer ([staging/DECISIONS.md](staging/DECISIONS.md)). That has covered everything the package reads.
 
 Every bug here was reproduced on December 28, 2026 in the version used for the benchmarks (`original`, commit `177f1be`) and in the `domain-first` branch. All but number 13 are also in the package's `master` (commit `1b659ac`, April 18, 2026), where it is fixed. To see them:
 
@@ -27,6 +27,16 @@ Number 14 affects the 33 Synthea documents used for the benchmarks. The others d
 | 12 | Procedures from Results have no source code | source values lost | open, [#149](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/149) |
 | 13 | Text can end up in a numeric column | invalid values | fixed on `master` |
 | 14 | Problems that aren't in the Condition domain are dropped | records lost | open, no issue yet |
+| 15 | Supplies in Medical Equipment are never read | records lost | open, no issue yet |
+| 16 | One device in Medical Equipment becomes two | duplicate records | open, no issue yet |
+| 17 | Four kinds of social history get no date | dates lost | open, no issue yet |
+| 18 | Planned observations become measurements | false records | open, no issue yet |
+| 19 | A visit's provider and care site ids match nothing | broken keys | open, no issue yet |
+| 20 | A participant in an encounter becomes an observation with no date | dates lost | open, no issue yet |
+| 21 | Two assessments on one day can share an id | ids not unique | open, no issue yet |
+| 22 | Records aren't matched to the visit in the document's header | visits lost | open, no issue yet |
+| 23 | A record's provider is lost, or names nobody | broken keys | open, no issue yet |
+| 24 | Attending providers have no care site or DEA number | values lost | open, no issue yet |
 
 ## Records lost
 
@@ -41,6 +51,27 @@ A drug with a local code and an RxNorm translation is dropped.
 **11. Vital signs that aren't measurements are dropped.** The only configuration for the section is `MEASUREMENT-from-vital_signs_organizer_observation.py`. The same entry in Results would become an observation or a procedure. This may have been intended.
 
 **14. Problems that aren't in the Condition domain are dropped.** `condition.py` is the only configuration for the Problems section, and it keeps only the Condition domain. In the benchmark documents, 3,060 of 6,114 problems have codes in the Observation domain and are lost: 32 different codes, among them full-time employment, normal pregnancy and reports of violence in the environment. Another 2,917 have codes that aren't in the benchmark's vocabulary, which is incomplete, so the true number may be higher. The same gap as number 11, and the same as [#96](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/96) for visits.
+
+**15. Supplies in Medical Equipment are never read.** `device_supply.py`. The path for the device's code starts with `/`, so it looks at the top of the document and finds nothing, and every device is rejected. The path for the start date also lacks a `/` after `../../..`.
+
+## Broken keys
+
+**19. A visit's provider and care site ids match nothing.** The ids are made by hashing fields, and the visit hashes different ones from the tables it refers to:
+
+| Id | In the visit | In its own table |
+| --- | --- | --- |
+| provider | name, address, id (8 fields) | the same, and NPI, DEA number, specialty, care site (13 fields) |
+| care site | id (2 fields) | id, name, type, address (9 fields) |
+
+So `visit_occurrence.provider_id` never matches a row in `provider`, and `visit_occurrence.care_site_id` never matches one in `care_site`. `provider.care_site_id` has the same problem. A comment in `care_site_pr.py` shows that it once used the two fields.
+
+**21. Two assessments on one day can share an id.** `OBSERVATION-from-assessments_act.py`. The id is made without the entry's own id or its time, so two acts with the same code and date get the same `observation_id`.
+
+**22. Records aren't matched to the visit in the document's header.** After conversion, each record is matched by its times to a visit from the Encounters section. The encounter in the header (`encompassingEncounter`) becomes a visit too, but isn't tried. A comment in `visit_reconcilliation.py` says the two have been merged by then; that code is switched off (`DO_VISIT_DETAIL`). A record gets the header's visit only when the document has no other.
+
+**23. A record's provider is lost, or names nobody.** A procedure, drug, device or condition gets a provider when the document has exactly one provider id. Each encounter adds one of its own, in the visit's form (number 19). So with one encounter and a named performer there are two, and the record gets none. With one encounter and no performer there is one, made of empty fields, and the record gets an id that isn't in `provider`.
+
+**24. Attending providers have no care site or DEA number.** In the two `PROVIDER-from-encompassingEncounter` configurations, the care site's id is read as an attribute of `healthCareFacility`, and it is in its `id` element. In those two and `PROVIDER-from-serviceEvent_performer.py`, the DEA number is looked up under `2.16.840.1.113883.D.E.A`, a placeholder with a note to find the right one.
 
 ## False records
 
@@ -65,7 +96,15 @@ An `aborted` or planned procedure whose code maps to Procedure is left out, and 
 
 **7. One device in the medication list becomes two.** `DEVICE-from-medications_consumable.py` and `DEVICE-from-medications_substance_administration.py` read the same entries when the section has the entries-optional template (`2.16.840.1.113883.10.20.22.2.1`). Their dates differ, so their ids do too, and removing repeats doesn't catch them. Line 14 of the first has `2.16.840.1.113883.10.20.22.2` as its second template, probably meant to be `...22.2.1.1`. Correcting that alone would make the duplicates more common.
 
+**16. One device in Medical Equipment becomes two.** `DEVICE-from-procedures.py` and `device_procedure.py` read the same procedures there. As in number 7, the ids differ when the entry has an end date, because only the first reads it. When it has none the ids are the same and the rows differ only in their source.
+
+**18. Planned observations become measurements.** `MEASUREMENT-from-plan-of-tmt_observation.py` reads the Plan of Treatment without checking mood. That section is for what is planned, so most of what it reads hasn't happened.
+
 ## Dates
+
+**17. Four kinds of social history get no date.** In the configurations for tobacco use, culture and home environment, the path is `hl7:effectiveTime/low`, without the prefix on `low`. For pregnancy it is `hl7:effectiveTime/hl7:value`, which C-CDA doesn't have. `observation_datetime` is filled in and `observation_date`, which OMOP requires, is empty.
+
+**20. A participant in an encounter becomes an observation with no date.** `OBSERVATION-from-encounter_participantRole.py` looks for the time in the participant. It is on the encounter.
 
 **5. Partial dates are filled in from today, or lost.** `util.py`, `cast_to_date` and `cast_to_datetime`. C-CDA allows a date with only a year or a year and month. `dateutil` fills missing parts from the current date, so `2020` converted on December 28 becomes 2020-12-28, and the id made from it changes with the day it is run. `202003` can't be read at all, and the date is empty. This affects every section.
 

@@ -4,7 +4,7 @@ It prints what the package does and doesn't judge it, so run it again after a fi
 
 usage: python3 experiments/package_bugs.py [--src data/pkg/original/src] [--bug N]
 """
-import argparse, contextlib, os, sys
+import argparse, contextlib, os, re, sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path[:0] = [os.path.join(ROOT, 'experiments')]
@@ -109,9 +109,13 @@ BUGS = [
         'act', 'observation', time='<effectiveTime value="20200102120000"/>').replace('"1.2"', '"1.9"'))),
     (22, 'a procedure during a hospital stay, where the document has an earlier visit too', section('22.1', ENCOUNTER.replace('202001', '201901'))
      + section('7.1', statement('procedure', 'procedure', time='<effectiveTime value="20200105"/>'))),
+    (23, 'a procedure in a document with one encounter, whose performer is named', section('22.1', ENCOUNTER)
+     + section('7.1', statement('procedure', 'procedure', time='<effectiveTime value="20200105"/>'))),
+    (23, 'the same with no performer named', section('22.1', re.sub('<performer>.*</performer>', '', ENCOUNTER))
+     + section('7.1', statement('procedure', 'procedure', time='<effectiveTime value="20200105"/>'))),
 ]
-KEYS = {19: ('visit_occurrence_id', 'provider_id', 'care_site_id'), 21: ('observation_id',), 22: ('visit_occurrence_id',)}
-ONLY = {19: ('Visit', 'PROVIDER', 'Care_Site'), 20: ('OBSERVATION',), 22: ('Visit', 'PROCEDURE')}
+KEYS = {19: ('visit_occurrence_id', 'provider_id', 'care_site_id'), 21: ('observation_id',), 22: ('visit_occurrence_id',), 23: ('provider_id',)}
+ONLY = {19: ('Visit', 'PROVIDER', 'Care_Site'), 20: ('OBSERVATION',), 22: ('Visit', 'PROCEDURE'), 23: ('PROVIDER', 'PROCEDURE')}
 SHOWN = ('_concept_id', '_date', '_datetime', 'value_as_number', 'quantity', 'unit_source_value', 'source_value', 'provider_id')
 HIDDEN = ('type_concept_id', 'operator_concept_id', 'value_source_value', 'route_', 'modifier', 'verbatim', 'dose_', 'person_id',
           'value_as_concept_id', 'qualifier')

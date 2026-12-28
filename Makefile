@@ -11,7 +11,8 @@
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make records        compare the records each package branch produces, value for value
 #   make account        what became of each source entry: the row it became, or why it has none
-#   make staged         a staging layer for five C-CDA sections: same records as the package, and times for both
+#   make staged         a staging layer: same records as the package, and times for both
+#   make staged-spark   the same on Spark: same records as DuckDB, and times for both
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #
@@ -59,7 +60,7 @@ CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
 .DELETE_ON_ERROR:
-.PHONY: FORCE vocab all data parse-split narrative step1 batching designs variants records account staged report venv
+.PHONY: FORCE vocab all data parse-split narrative step1 batching designs variants records account staged staged-spark report venv
 
 all: data parse-split narrative step1 report
 
@@ -174,6 +175,15 @@ staged: data | data/pkg/domain-first
 	@echo >> $(STAGED_REPORT)
 	$(STAGED) time $(STAGED_ARGS) --repeats $(REPEATS) >> $(STAGED_REPORT) 2>>results/stderr.log
 	@cat $(STAGED_REPORT)
+
+STAGED_SPARK = $(PY) experiments/staged_spark.py
+STAGED_SPARK_REPORT = $(or $(RESULTS_DIR),results)/staged_spark_$(notdir $(PADDED)).md
+staged-spark: data | data/pkg/domain-first
+	@$(PY) -c 'import duckdb, pyspark, pyarrow' 2>/dev/null || $(PY) -m pip install -q -r requirements.txt
+	$(STAGED_SPARK) compare $(STAGED_ARGS) > $(STAGED_SPARK_REPORT) 2>>results/stderr.log || { cat $(STAGED_SPARK_REPORT); exit 1; }
+	@echo >> $(STAGED_SPARK_REPORT)
+	$(STAGED_SPARK) time $(STAGED_ARGS) --repeats $(REPEATS) >> $(STAGED_SPARK_REPORT) 2>>results/stderr.log
+	@cat $(STAGED_SPARK_REPORT)
 
 report:
 	@$(PY) scripts/report.py | tee results/REPORT.md

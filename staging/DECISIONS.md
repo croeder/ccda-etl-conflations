@@ -1,18 +1,19 @@
 # A staging layer for C-CDA: what had to be decided
 
-Zhang et al. ("Engineering the missing middle", [doi:10.1093/jamia/ocag193](https://doi.org/10.1093/jamia/ocag193)) propose a staging layer between parsing and mapping. Their Table 1 gives four kinds of table with example columns. This folder fills that sketch in for five C-CDA sections, far enough to produce the same OMOP records as a direct conversion. Procedures came first, as the paper's own example, then Results, Vital Signs, Medications and Problems.
+Zhang et al. ("Engineering the missing middle", [doi:10.1093/jamia/ocag193](https://doi.org/10.1093/jamia/ocag193)) propose a staging layer between parsing and mapping. Their Table 1 gives four kinds of table with example columns. This folder fills that sketch in for C-CDA, for everything the conversion package reads, far enough to produce the same OMOP records as a direct conversion.
 
 | File | What it holds |
 | --- | --- |
 | [schema.sql](schema.sql) | the staging tables, with the paper's columns marked |
 | [adapter.py](adapter.py) | C-CDA to staging; uses no vocabulary |
-| [to_omop.sql](to_omop.sql) | staging to OMOP: vocabulary, routing, and each OMOP table's rules |
+| [to_omop.sql](to_omop.sql) | staging to OMOP in DuckDB: vocabulary, routing, visits, and each OMOP table's rules |
+| [to_omop_spark.sql](to_omop_spark.sql) | the same for Spark, made from the DuckDB version by [to_spark.py](to_spark.py) |
 
-The design follows the paper where the paper says something. Each decision below is one it leaves open. The test for a decision was whether the staged pipeline gives the conversion package's records, value for value.
+The design follows the paper where the paper says something. Each decision below is one it leaves open. The test for a decision was whether the staged pipeline gives the conversion package's records, value for value: 124,095 of them from the benchmark's 33 documents, and about 24,000 from documents made up to reach the rules those don't.
 
 ## The decisions
 
-**D1. What an event is, and which types there are.** The paper has an `event_type` column and no list of values. Here an event is a procedure, act or observation directly inside a section entry, or a results panel, or a result inside a panel, or a medication, or a supply or administration inside a medication. Its type is `procedure`, `result`, `vital sign` or `medication`, after its section. The kind of statement is kept in its own column, because the OMOP rules differ by kind.
+**D1. What an event is, and which types there are.** The paper has an `event_type` column and no list of values. Here an event is any entry the package reads, or a group of them (a panel, a concern, a medication with its supplies), or one inside a group. Its type is named after its section. The encounter in the document's header and the patient are events too, because they have codes and times like the rest. The kind of statement is kept in its own column, because the OMOP rules differ by kind.
 
 **D2. Where a row came from.** The paper's example columns name only the source format. Tracing a row needs the document, the section and the entry's position in it.
 
@@ -32,7 +33,7 @@ The design follows the paper where the paper says something. Each decision below
 
 **D10. Devices.** The paper names no columns for them.
 
-**D11. Facts about the document.** The person, provider and visit come from outside the section. The paper has a patient id on each event and nothing for the rest, so there is a table for documents.
+**D11. Facts about the document.** The paper has a patient id on each event, and no table for the patient, the visit, or the people and places involved. Four tables were added for them.
 
 **D12. Events inside events.** A result sits inside a panel, and the paper's tables have no link from one event to another. Here the panel is an event of its own and each result points to it. The package reads nothing from the panel, so no OMOP record depends on this link; it is kept because dropping it would lose which results were ordered together. A test checks it, since the comparison of records can't.
 
@@ -40,7 +41,9 @@ The design follows the paper where the paper says something. Each decision below
 
 **D14. Doses and routes.** The paper has `route_code` and `dose`. A route code can't be looked up without its code system, a dose means little without its unit, and a supply has a quantity that isn't a dose. Doses and quantities are stored as written, because the package gives a number to `drug_exposure` and text to `device_exposure`.
 
-**D15. Dispenses.** The package's configuration for a dispense matches no valid document (see below). The supplies are staged, but there is no rule here that turns them into drug records, because there is nothing to check one against.
+**D15. What can't be checked.** Two of the package's 51 configurations match no valid document: one for dispenses and one for supplies in Medical Equipment. The entries are staged, but there is no rule here for them, because there is nothing to check one against.
+
+**D16. Visits.** Every clinical record points to a visit. The package finds it after everything else is converted, by comparing the record's times with each encounter's. That is a step between records, not between a record and its source, and the paper doesn't mention it. It can't be done in the adapter, because which encounters count as visits depends on the vocabulary. So a vocabulary change can move any record to another visit, and it is part of what a re-run has to repeat.
 
 ## What Results added
 
@@ -71,39 +74,32 @@ No new columns. A problem is an observation inside a concern, and its code is in
 
 For this section alone, the package is faster than the staged code on a first run. Most of these entries aren't in the Condition domain, and the package rejects them after reading one code, where the adapter has to read and store all of each one.
 
+## What the rest added
+
+Encounters, immunizations, social history, assessments, the plan of treatment, medical equipment, allergies and the document's header needed four more tables, and no more columns on the event. Most of the work was in the SQL: it is two and a half times as long as it was for the first five sections.
+
 Of the 27 columns in `staging_event`, five are the paper's and 22 were added. `staging_event_code` needed none added. `staging_extension` was not needed.
 
 ## How the mapping is divided
 
-Take a wrong `procedure_date`. In the direct pipeline, one configuration says where the date is in the document and which of three places comes first. Here the places are in `adapter.py` and the order is in `to_omop.sql`. The same is true of every column whose value comes from an entry: 51 of 51, across the five OMOP tables.
+Take a wrong `procedure_date`. In the direct pipeline, one configuration says where the date is in the document and which of three places comes first. Here the places are in `adapter.py` and the order is in `to_omop.sql`. The same is true of every column whose value comes from an entry: every one of the 51 such columns in the five OMOP tables that the first four sections fill.
 
-There is a benefit on the other side. The package's 20 configurations for these sections write out 319 field paths, of which only 46 are different. The adapter reads each place once. That comes from sharing the extraction, not from storing it: the "same code, nothing saved" timing has the same benefit without a staging layer.
+There is a benefit on the other side. For the first four sections, the package's 20 configurations write out 319 field paths, of which only 46 are different. The adapter reads each place once. That comes from sharing the extraction, not from storing it: the "same code, nothing saved" timing has the same benefit without a staging layer.
+
+## DuckDB and Spark
+
+The rules are written once, in DuckDB's SQL, and `to_spark.py` makes the Spark version. A test fails if the two files are out of step. They give the same records.
+
+What had to change was mostly words. One difference changes results: Spark writes a number such as 0.00057 as `5.7E-4`, and the package builds ids from that text, so the Spark version has a function that writes numbers as Python does. Two choices mattered for speed. Spark doesn't reliably reuse a cached intermediate table, so they are written to disk; without that, matching records to visits ran once for each of the six clinical tables, and the whole step took nine times as long.
+
+Spark runs the adapter on many documents at once, which is where the time goes. For the SQL it is slower than DuckDB at the sizes tried here, up to ten times the benchmark's documents, on two cores. It is for more data than one machine can hold, or for a site that already runs on it.
 
 ## What this showed about the package
 
-Reproducing the package's records exactly also reproduced things that look like mistakes. They are kept here so that the comparison is exact.
-
-- An entry marked `negationInd="true"`, a procedure that was not done, becomes a `procedure_occurrence` row like any other.
-- Measurement, observation and device rows made from a `procedure` entry aren't checked for mood or status, so a planned or abandoned one becomes a record of something done.
-- A time that gives only a year, such as `2020`, gets the month and day on which the conversion is run. The row and its id then change from one day to the next.
-
-Results adds three more, and the first two hold for Vital Signs as well:
-
-- A result that is not done, or was abandoned, becomes a record like any other. Neither its status nor its negation is checked.
-- A result with no time of its own gets no date, even when its panel has one.
-- An observation row from Results gets a unit concept only if the vocabulary table has units under `http://unitsofmeasure.org`, which is not the code system C-CDA gives for them.
-
-Medications adds six:
-
-- The path for a dispense asks for a `statusCode` inside a `statusCode`. No valid document has that, so a dispense never becomes a drug record.
-- A drug whose own code isn't in the vocabulary is dropped, even when its translation is. The translation is looked for beside the code and not inside it, and a missing code counts as an answer (domain 0), so the translation wouldn't be used if it were found.
-- A device in the medication list becomes two device records when the section has the entries-optional template, because two configurations read it. Their end dates differ, so their ids do too, and they aren't recognized as repeats.
-- One of those two never has an end date. Its path for the end goes up to the section, not to the medication.
-- A drug that was abandoned or not given becomes a record like any other. Only planned drugs are left out.
-- A planned device is not left out.
-
-None of these can be seen in the Synthea documents used here: every result, vital sign and medication in them is completed and has its own time, no medication holds another or is a device, and the benchmark's vocabulary has no units.
+Reproducing the package's records exactly also reproduced its mistakes. They are kept here so that the comparison is exact, and listed in [PACKAGE_BUGS.md](../PACKAGE_BUGS.md).
 
 ## Limits
 
-This covers four sections. The Synthea documents exercise seven of the 20 configurations; the others are compared only on the test's made-up entries, in `tests/test_staged.py`. Where a number is expected and the document has something else, the package keeps the text and the staged pipeline leaves the value empty. The person, provider and visit are given to both pipelines and not timed. In particular, a vocabulary change can alter visits, and that isn't counted here.
+The Synthea documents exercise 13 of the 51 configurations. Two can't match anything, and the other 36 are compared only on the made-up documents in `tests/test_staged.py`. With the benchmark's vocabulary, no Synthea encounter becomes a visit, so matching to visits was also compared with the encounter codes left out of the vocabulary, which makes all of them visits.
+
+Where a number is expected and the document has something else, the version of the package used here keeps the text, and the staged pipeline leaves the value empty.

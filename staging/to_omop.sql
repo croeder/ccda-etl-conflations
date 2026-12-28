@@ -507,20 +507,19 @@ WITH w AS (
     UNION SELECT document_id, window_start, window_end, window_dates FROM raw_drug
     UNION SELECT document_id, window_start, window_end, window_dates FROM raw_device
 ), v AS (
-    SELECT document_id, visit_occurrence_id, visit_start_datetime AS s, visit_start_date::TIMESTAMP AS s_date,
-           visit_end_date::TIMESTAMP AS end_date,
+    SELECT document_id, visit_occurrence_id, FALSE AS dates, visit_start_datetime AS s,
            -- a visit that starts and ends at one moment lasts to the end of the day
            CASE WHEN visit_start_datetime IS DISTINCT FROM visit_end_datetime THEN visit_end_datetime
-                ELSE end_of_day(visit_end_date::TIMESTAMP, TRUE) END AS end_time
+                ELSE end_of_day(visit_end_date::TIMESTAMP, TRUE) END AS e
+    FROM visit_occurrence WHERE cfg_name = 'Visit'
+    UNION ALL
+    -- for a record that has dates and no times
+    SELECT document_id, visit_occurrence_id, TRUE, visit_start_date::TIMESTAMP, visit_end_date::TIMESTAMP
     FROM visit_occurrence WHERE cfg_name = 'Visit'
 )
 SELECT w.document_id, w.window_start, w.window_end, w.window_dates, max(v.visit_occurrence_id) AS matched_visit_id
-FROM w JOIN v ON v.document_id = w.document_id
-     AND w.window_start >= CASE WHEN w.window_dates THEN v.s_date ELSE v.s END
-     AND w.window_start <= CASE WHEN w.window_dates THEN v.end_date ELSE v.end_time END
-     AND w.window_end >= CASE WHEN w.window_dates THEN v.s_date ELSE v.s END
-     AND w.window_end <= CASE WHEN w.window_dates THEN v.end_date ELSE v.end_time END
-WHERE w.window_dates IS NOT NULL
+FROM w JOIN v ON v.document_id = w.document_id AND v.dates = w.window_dates
+     AND w.window_start >= v.s AND w.window_start <= v.e AND w.window_end >= v.s AND w.window_end <= v.e
 GROUP BY w.document_id, w.window_start, w.window_end, w.window_dates HAVING count(*) = 1;
 
 CREATE OR REPLACE TABLE procedure_occurrence AS
