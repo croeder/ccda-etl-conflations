@@ -187,8 +187,6 @@ The download can't be scripted, because Athena needs a login.
 
 CPT4 is optional: the Synthea documents contain no CPT4 codes. To add it, select it as well, then follow the bundle's `readme.txt`, which needs a UMLS API key.
 
-The letter's timings used an earlier, incomplete extract. With a complete one, `make` reports more codes found, and the 33 documents give 128,197 records instead of 124,095.
-
 ## Caveats
 
 - Synthea documents stand in for size and structure, not for the content of HIE documents.
