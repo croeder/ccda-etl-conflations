@@ -61,6 +61,43 @@ Changes 2 to 4 are compared with type checking off in both branches. `make varia
 | 4. Domain checked before other fields are extracted | `parse-split` | "speedups", "domain-first" |
 | 5. Each Spark batch spread across the cores | `step1` | none: variant F (one core per batch), variant G (all cores) |
 
+## Python, Java and a staging layer, compared
+
+Every version below converts the same 33 documents (258 MB) and produces the same 128,197 records, compared field by field. The vocabulary is the OHDSI release of August 29, 2026.
+
+A first run starts from the source documents. A vocabulary re-run repeats the conversion after a new vocabulary release. Only the staging layer can skip the documents on a re-run.
+
+| Version | Cores | First run | Vocabulary re-run | Command |
+| --- | --- | --- | --- | --- |
+| Python package, unchanged | 1 | 261.2 s | same | `make variants` |
+| Python package, all four changes | 1 | 22.0 s | same | `make variants` |
+| Java port | 1 | 8.1 s | same | `make java` |
+| Staging layer, DuckDB | 1 | 5.1 s | 0.5 s | `make staged` |
+| Python package, all four changes, on Spark | 8 | 34.3 s | same | `make designs` |
+| Java port, on Spark | 8 | 9.1 s | same | `make designs` |
+| Staging layer, Spark | 8 | 30.4 s | 17.1 s | `make staged-spark` |
+
+Give each command the same settings:
+
+```
+make staged PATIENTS=20 PAD=0.5 CONCEPT_CSV=/your/path/CONCEPT.csv
+```
+
+`make designs` also times both converters on 8 cores without Spark. [The `step1` variants](#the-step1-variants) describes the designs it runs.
+
+The times are not measured in exactly the same way:
+
+- **Output.** The Spark versions write Parquet files and DuckDB writes to a database. The one-core Python package keeps its records in memory. The one-core Java time includes reading the files and writing the records as text.
+- **Vocabulary maps.** The Python Spark time leaves out about 2 s spent building the maps. The Java maps are made before its timing starts.
+- **Spark staging.** The times come from one run, and include starting Spark.
+
+| Code | Where |
+| --- | --- |
+| Python package | [croeder/CCDA_OMOP_Conversion_Package](https://github.com/croeder/CCDA_OMOP_Conversion_Package), cloned into `data/pkg/` |
+| Java port | [croeder/ccda2omop-java](https://github.com/croeder/ccda2omop-java), cloned by `make` |
+| Staging layer | [staging/](staging/), with its design choices in [DECISIONS.md](staging/DECISIONS.md) |
+| Timing scripts | [experiments/](experiments/) |
+
 ## What became of each entry
 
 `make account` asks a different question: when a source entry has no OMOP row, why not? It runs the unchanged `original` package and gives each clinical entry in the documents one outcome: kept, dropped as a repeat, rejected by every configuration that read it, or never read. It finds the entries by walking the document, not with the package's own paths, so it also counts what the package never looks at.
@@ -78,6 +115,12 @@ The times are for a first run, for a re-run with a new vocabulary, and for a re-
 `make staged-spark` runs the same adapter and the same rules on Spark, checks that the records match DuckDB's, and times both. `python3 experiments/staged_spark.py time --copies 10` repeats the staging tables to see how the time grows.
 
 Reproducing the package's records also turned up bugs in the package. [PACKAGE_BUGS.md](PACKAGE_BUGS.md) lists them, and `python3 experiments/package_bugs.py` shows each one.
+
+## The Java port
+
+[ccda2omop-java](https://github.com/croeder/ccda2omop-java) is a port of the conversion package that reads the package's own configurations. It separates the design from its implementation: the same rules, on the same documents, in another language.
+
+`make java` converts the documents with it on one core, writes the times next to the Python branches' in `results/java_<documents>.md`, and compares every record with the "original" branch's in `results/java_records_<documents>.md`. It clones the port into `data/ccda2omop-java`; to use a local copy, set `JAVA_DIR`. It needs a JDK (17 or later), not only a runtime.
 
 ## The `step1` variants
 
@@ -122,6 +165,7 @@ Settings, overridable on the command line:
 | `SYNTHETIC` | (unset) | `1` runs without a vocabulary, on guessed domains; the times and records are not comparable with real ones |
 | `GO` | (unset) | path to a `ccda2omop` binary, timed alongside Python in `narrative` |
 | `CORES` | all | cores for `step1` |
+| `JAVA_DIR` | `data/ccda2omop-java` | the Java port; cloned at `JAVA_REF` (default `main`) if missing |
 
 `results/<experiment>.csv` holds the latest result for each configuration (input documents, package commit, machine, and the experiment's own settings, such as type checking): a new run of a configuration replaces its rows, and git keeps the earlier ones. `parse_split.py --repeats N` times each conversion N times within one result. `scripts/pack_run.py` saves a run: its table and a manifest under `runs/<run-id>/`, and its documents and records as archives attached to a GitHub release of the same name (the concept extract is never packed). Every row carries a machine description (CPU and cores, not the host name), OS, CPU, core count, Python version and the conversion package's commit, so runs from different machines can sit in one file.
 
@@ -156,7 +200,7 @@ The extract behind the published results has no CVX or CPT4 concepts, so `make` 
 
 ```
 Makefile              targets above
-experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py, step1_java.py, compare_records.py
+experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py, step1_java.py, java_convert.py, compare_records.py
 lib/                  bench_common.py (package loading, maps, conversion), results.py (CSV with machine columns)
 scripts/              run_synthea.sh, pad_narrative.py, make_real_concept.py, report.py, size_report.py, combine_docs.py, pack_run.py
 runs/                 one folder per saved run: MANIFEST.json, parse_split.csv, SUMMARY.md

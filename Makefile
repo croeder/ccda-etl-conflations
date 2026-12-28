@@ -13,6 +13,7 @@
 #   make account        what became of each source entry: the row it became, or why it has none
 #   make staged         a staging layer: same records as the package, and times for both
 #   make staged-spark   the same on Spark: same records as DuckDB, and times for both
+#   make java           time the Java port on the same documents and compare its records (JDK 17 or later)
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #
@@ -49,10 +50,12 @@ REPEATS  ?= 3
 # Each is cloned from PKG_REPO into data/pkg/<branch> the first time.
 PKG_REPO ?= https://github.com/croeder/CCDA_OMOP_Conversion_Package.git
 VARIANT_BRANCHES ?= original speedups domain-first
-# Java port of the package, for `make designs`
-JAVA_REPO_URL ?= https://github.com/croeder/ccda2omop-java.git
-JAVA_REPO     ?= data/ccda2omop-java
 VARIANT_PKGS = $(addprefix data/pkg/,$(VARIANT_BRANCHES))
+# the Java port, for `make java` and `make designs`: cloned at JAVA_REF unless JAVA_DIR names a local copy
+JAVA_REPO_URL ?= https://github.com/croeder/ccda2omop-java.git
+JAVA_REF      ?= main
+JAVA_DIR      ?= data/ccda2omop-java
+JAVA          ?= java
 
 RAW     = data/raw_p$(PATIENTS)_s$(SEED)
 PADDED  = $(RAW)_n$(PAD)
@@ -60,7 +63,7 @@ CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
 .DELETE_ON_ERROR:
-.PHONY: FORCE vocab all data parse-split narrative step1 batching designs variants records account staged staged-spark report venv
+.PHONY: FORCE vocab all data parse-split narrative step1 batching designs variants records java account staged staged-spark report venv
 
 all: data parse-split narrative step1 report
 
@@ -127,13 +130,13 @@ batching: data | data/pkg/original
 	$(PY) experiments/step1_spark_design.py --src data/pkg/original/src --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --variants BFG --out data/step1_out 2>>results/stderr.log
 
 data/ccda2omop-java:
-	git clone -q --depth 1 $(JAVA_REPO_URL) $@
+	git clone -q --depth 1 --branch $(JAVA_REF) $(JAVA_REPO_URL) $@
 
 # One file per batch in D. The original package's variant B is in `make batching`.
-designs: data | data/pkg/original data/pkg/domain-first $(JAVA_REPO)
+designs: data | data/pkg/original data/pkg/domain-first $(JAVA_DIR)
 	$(PY) experiments/step1_spark_design.py --src data/pkg/original/src --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --batch 1 --variants ACDE --out data/step1_out 2>>results/stderr.log
 	$(PY) experiments/step1_spark_design.py --src data/pkg/domain-first/src --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --batch 1 --variants ABCE --no-typeguard --out data/step1_out 2>>results/stderr.log
-	$(PY) experiments/step1_java.py --java-repo $(JAVA_REPO) --xml $(PADDED) --concept $(CONCEPT) --cores $(CORES) --out data/step1_out/java 2>>results/stderr.log
+	$(PY) experiments/step1_java.py --java-repo $(JAVA_DIR) --xml $(PADDED) --concept $(CONCEPT) --cores $(CORES) --out data/step1_out/java 2>>results/stderr.log
 
 variants: data | $(VARIANT_PKGS)
 	@set -e; first=1; for p in $(VARIANT_PKGS); do l=$$(basename $$p); \
@@ -185,6 +188,18 @@ staged-spark: data | data/pkg/domain-first
 	@echo >> $(STAGED_SPARK_REPORT)
 	$(STAGED_SPARK) time $(STAGED_ARGS) --repeats $(REPEATS) >> $(STAGED_SPARK_REPORT) 2>results/staged_spark.log || { $(SHOW_ERROR); }
 	@cat $(STAGED_SPARK_REPORT)
+
+$(JAVA_DIR)/build/ccda2omop.jar: | $(JAVA_DIR)
+	$(JAVA_DIR)/build.sh
+
+java: data | $(JAVA_DIR)/build/ccda2omop.jar
+	@[ -f $(RECORDS)/$(BASELINE).jsonl ] || $(MAKE) records
+	@$(PY) experiments/java_convert.py --java-dir $(JAVA_DIR) --java $(JAVA) --xml $(PADDED) --maps $(RECORDS)/maps --records-out $(RECORDS) \
+	  --labels $(VARIANT_BRANCHES) --repeats $(REPEATS) 2>>results/stderr.log > $(or $(RESULTS_DIR),results)/java_$(notdir $(PADDED)).md
+	@cat $(or $(RESULTS_DIR),results)/java_$(notdir $(PADDED)).md
+	@s=0; $(PY) experiments/compare_records.py compare --xml $(PADDED) "Python, $(BASELINE)=$(RECORDS)/$(BASELINE).jsonl" \
+	  "Java, extract first=$(RECORDS)/java-extract-first.jsonl" "Java, domain first=$(RECORDS)/java-domain-first.jsonl" \
+	  > $(or $(RESULTS_DIR),results)/java_records_$(notdir $(PADDED)).md || s=$$?; cat $(or $(RESULTS_DIR),results)/java_records_$(notdir $(PADDED)).md; exit $$s
 
 report:
 	@$(PY) scripts/report.py | tee results/REPORT.md
