@@ -13,18 +13,18 @@ None of them changes a record from the 33 Synthea documents used for the benchma
 
 | # | Bug | Effect | Status |
 | --- | --- | --- | --- |
-| 1 | Dispenses are never read | records lost | open |
-| 2 | A drug's translation is never used | records lost | open |
-| 3 | "Not done" is ignored | false records | open |
-| 4 | Status and mood are checked for some tables only | false records | open |
-| 5 | Partial dates are filled in from today, or lost | wrong dates, ids that change | open |
-| 6 | A panel's time isn't used for its results | dates lost | open |
-| 7 | One device in the medication list becomes two | duplicate records | open |
-| 8 | Devices in the medication list have wrong or missing end dates | wrong dates | open |
-| 9 | An observation from an act can have a time and no date | dates lost | open |
-| 10 | Units are looked up under the wrong code system | unit concepts lost | open |
-| 11 | Vital signs that aren't measurements are dropped | records lost | open |
-| 12 | Procedures from Results have no source code | source values lost | open |
+| 1 | Dispenses are never read | records lost | open, [#138](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/138) |
+| 2 | A drug's translation is never used | records lost | open, [#139](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/139) |
+| 3 | "Not done" is ignored | false records | open, [#140](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/140) |
+| 4 | Status and mood are checked for some tables only | false records | open, [#141](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/141) |
+| 5 | Partial dates are filled in from today, or lost | wrong dates, ids that change | open, [#142](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/142) |
+| 6 | A panel's time isn't used for its results | dates lost | open, [#143](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/143) |
+| 7 | One device in the medication list becomes two | duplicate records | open, [#144](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/144) |
+| 8 | Devices in the medication list have wrong or missing end dates | wrong dates | open, [#145](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/145) |
+| 9 | An observation from an act can have a time and no date | dates lost | open, [#146](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/146) |
+| 10 | Units are looked up under the wrong code system | unit concepts lost | open, [#147](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/147) |
+| 11 | Vital signs that aren't measurements are dropped | records lost | open, [#148](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/148) |
+| 12 | Procedures from Results have no source code | source values lost | open, [#149](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/149) |
 | 13 | Text can end up in a numeric column | invalid values | fixed on `master` |
 
 ## Records lost
