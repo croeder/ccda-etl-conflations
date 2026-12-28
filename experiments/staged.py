@@ -51,7 +51,9 @@ class Direct:
                                 and any(f in v and v[f]['config_type'] != 'FK' and v[f]['config_type'] for f in CONTEXT)
                                 and v['root'].get('expected_domain_id') in ('Person', 'Provider', 'Visit')}
         codemap, visit, valueset, mspi, partner = maps
-        vt.set_codemap_dict(codemap); vt.set_visitmap_dict(visit); vt.set_valueset_dict(valueset)
+        for name, m in (('codemap', codemap), ('visitmap', visit), ('valueset', valueset)):
+            if hasattr(vt, f'set_{name}_dict'):             # newer versions keep one map
+                getattr(vt, f'set_{name}_dict')(m)
         vt.set_mspi_map(mspi); vt.set_partner_map(partner)
         self.partner = partner
 

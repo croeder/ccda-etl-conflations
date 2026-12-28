@@ -2,14 +2,14 @@
 
 Found in December 2026 while reproducing the package's records through a staging layer ([staging/DECISIONS.md](staging/DECISIONS.md)). That covered four sections: Procedures, Results, Vital Signs and Medications. The other sections haven't been looked at this way.
 
-Every bug here was reproduced on December 28, 2026 in both the public version (`original`, commit `177f1be`) and the `domain-first` branch, with the same records from each. To see them:
+Every bug here was reproduced on December 28, 2026 in the version used for the benchmarks (`original`, commit `177f1be`) and in the `domain-first` branch. All but number 13 are also in the package's `master` (commit `1b659ac`, April 18, 2026), where it is fixed. To see them:
 
 ```
-python3 experiments/package_bugs.py             # all of them, public version
+python3 experiments/package_bugs.py             # all of them, benchmark version
 python3 experiments/package_bugs.py --bug 2     # one of them
 ```
 
-None of them changes a record from the 33 Synthea documents used for the benchmarks, which contain none of these cases. How often they occur in real documents isn't known. None is fixed yet. File names are under `src/prototype_2/metadata/` unless the entry says otherwise.
+None of them changes a record from the 33 Synthea documents used for the benchmarks, which contain none of these cases. How often they occur in real documents isn't known. File names are under `src/prototype_2/metadata/` unless the entry says otherwise. On `master` they are under `src/ccda_to_omop/metadata/`, and line numbers differ by a few.
 
 | # | Bug | Effect | Status |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ None of them changes a record from the 33 Synthea documents used for the benchma
 | 10 | Units are looked up under the wrong code system | unit concepts lost | open |
 | 11 | Vital signs that aren't measurements are dropped | records lost | open |
 | 12 | Procedures from Results have no source code | source values lost | open |
-| 13 | Text can end up in a numeric column | invalid values | open |
+| 13 | Text can end up in a numeric column | invalid values | fixed on `master` |
 
 ## Records lost
 
