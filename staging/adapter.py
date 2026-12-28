@@ -99,6 +99,7 @@ PATIENT_CODES = [(kind + suffix, path('hl7:patient/' + where)) for kind, tag in
                  (('gender', 'administrativeGenderCode'), ('race', 'raceCode'), ('ethnicity', 'ethnicGroupCode'))
                  for suffix, where in (('', f'hl7:{tag}[not(@nullFlavor="OTH")]'), ('_any', f'hl7:{tag}'),
                                        ('_sdtc', f'sdtc:{tag}'), ('_translation', f'hl7:{tag}/hl7:translation'))]
+MAX_EVENTS = 10_000_000                         # more than any one document has
 BIRTH = path('hl7:patient/hl7:birthTime')
 
 COLUMNS = {
@@ -160,7 +161,6 @@ class Adapter:
     def __init__(self, to_datetime):
         self.to_datetime = to_datetime          # the package's cast_to_datetime
         self.rows = {t: [] for t in COLUMNS}
-        self.event_id = 0
 
     def time(self, text):
         return self.to_datetime(text) if text else None
@@ -168,6 +168,7 @@ class Adapter:
     def read(self, document, document_id, patient_id):
         """Stage everything in one document that the package's configurations could read."""
         self.document_id, self.patient_id, self.number = document_id, patient_id, 0
+        self.event_id = document_id * MAX_EVENTS            # so documents can be read apart, by several workers
         self.header(document)
         for section in SECTIONS(document):
             roots = {t.get('root') for t in section.iterchildren(V3 + 'templateId')}

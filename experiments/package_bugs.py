@@ -15,6 +15,11 @@ DOMAINS = {'procedure': 'Procedure', 'measurement': 'Measurement', 'observation'
 CODES = {(SNOMED, c): [{'source_concept_id': i, 'target_domain_id': d, 'target_concept_id': i}]
          for i, (c, d) in enumerate(DOMAINS.items(), 101)}
 CODES[UCUM, 'mg'] = [{'source_concept_id': 130, 'target_domain_id': 'Unit', 'target_concept_id': 130}]
+# the package checks for these three before it converts anything
+CODES[SNOMED, '608837004'] = [{'source_concept_id': 1, 'target_domain_id': 'Drug', 'target_concept_id': 1340204}]
+VISITS = {('2.16.840.1.113883.6.259', '1026-4'): [{'target_concept_id': '9201'}]}
+SETS = {('2.16.840.1.113883.6.238', '2106-3'): [{'target_concept_id': '8527'}]}
+CODES[SNOMED, '289908002'] = [{'source_concept_id': 140, 'target_domain_id': 'Observation', 'target_concept_id': 140}]
 DONE, ABORTED = '<statusCode code="completed"/>', '<statusCode code="aborted"/>'
 DAY, RANGE = '<effectiveTime value="20200102"/>', '<effectiveTime><low value="20200102"/><high value="20200110"/></effectiveTime>'
 NOT_DONE = ' negationInd="true"'
@@ -46,6 +51,24 @@ def panel(*entries):
 DISPENSE = (f'<entryRelationship><supply moodCode="EVN"><templateId root="2.16.840.1.113883.10.20.22.4.18"/><id root="1.3"/>{DONE}'
             f'{DAY}<quantity value="30"/><product><manufacturedProduct><manufacturedMaterial>{code("drug")}</manufacturedMaterial>'
             '</manufacturedProduct></product></supply></entryRelationship>')
+PATIENT = '<recordTarget><patientRole><id root="1.4"/><patient/></patientRole></recordTarget>'
+ADDRESS = '<addr><streetAddressLine>1 Main St</streetAddressLine><city>Denver</city><state>CO</state><postalCode>80202</postalCode></addr>'
+NAME = '<assignedPerson><name><given>Ann</given><family>Lee</family></name></assignedPerson>'
+ENCOUNTER = (f'<encounter moodCode="EVN"><id root="1.5"/>{RANGE}<performer><assignedEntity><id root="1.6"/>{ADDRESS}{NAME}</assignedEntity>'
+             f'</performer><participant><participantRole classCode="SDLOC"><id root="1.7"/>{code("observation")}{ADDRESS}<playingEntity classCode="PLC">'
+             '<name>The Clinic</name></playingEntity></participantRole></participant></encounter>')
+IN_HOSPITAL = f'<componentOf><encompassingEncounter><id root="1.8"/>{RANGE}</encompassingEncounter></componentOf>'
+
+
+def device(tag):
+    return statement(tag, 'procedure', rest=f'<participant typeCode="DEV"><participantRole><playingDevice>{code("device")}</playingDevice>'
+                                            '</participantRole></participant>')
+
+
+def history(kind):
+    return statement('observation', 'observation', time=RANGE, rest=f'<templateId root="2.16.840.1.113883.10.20.{kind}"/>')
+
+
 PQ = '<value xsi:type="PQ" value="{}" unit="mg"/>'
 
 BUGS = [
@@ -73,7 +96,22 @@ BUGS = [
     (11, 'a vital sign whose code is an observation', section('4.1', panel(statement('observation', 'observation')))),
     (12, 'a result whose code is a procedure', section('3.1', panel(statement('observation', 'procedure')))),
     (13, 'a result with the value "high"', section('3.1', panel(statement('observation', 'measurement', rest=PQ.format('high'))))),
+    (14, 'a problem whose code is an observation', section('5.1', '<act moodCode="EVN"><entryRelationship>' + statement(
+        'observation', 'local', rest=f'<value xsi:type="CD" code="observation" codeSystem="{SNOMED}"/>') + '</entryRelationship></act>')),
+    (15, 'a device in a supply in Medical Equipment', section('23', device('supply'))),
+    (16, 'a device in a procedure in Medical Equipment', section('23', device('procedure'))),
+    (17, 'social history from January 2 to 10: smoking, tobacco use, culture, home, pregnancy',
+     section('17', *(history(k) for k in ('22.4.78', '22.4.85', '22.4.111', '22.4.109', '15.3.8')))),
+    (18, 'a planned observation in Plan of Treatment', section('10', statement('observation', 'measurement', mood='INT'))),
+    (19, 'an encounter with a performer and a place: do the keys match?', section('22.1', ENCOUNTER)),
+    (20, 'the place in that encounter, whose code is an observation', section('22.1', ENCOUNTER)),
+    (21, 'two assessment acts on one day, one with results and one without', section('8', statement('act', 'observation'), statement(
+        'act', 'observation', time='<effectiveTime value="20200102120000"/>').replace('"1.2"', '"1.9"'))),
+    (22, 'a procedure during a hospital stay, where the document has an earlier visit too', section('22.1', ENCOUNTER.replace('202001', '201901'))
+     + section('7.1', statement('procedure', 'procedure', time='<effectiveTime value="20200105"/>'))),
 ]
+KEYS = {19: ('visit_occurrence_id', 'provider_id', 'care_site_id'), 21: ('observation_id',), 22: ('visit_occurrence_id',)}
+ONLY = {19: ('Visit', 'PROVIDER', 'Care_Site'), 20: ('OBSERVATION',), 22: ('Visit', 'PROCEDURE')}
 SHOWN = ('_concept_id', '_date', '_datetime', 'value_as_number', 'quantity', 'unit_source_value', 'source_value', 'provider_id')
 HIDDEN = ('type_concept_id', 'operator_concept_id', 'value_source_value', 'route_', 'modifier', 'verbatim', 'dose_', 'person_id',
           'value_as_concept_id', 'qualifier')
@@ -82,19 +120,20 @@ HIDDEN = ('type_concept_id', 'operator_concept_id', 'value_source_value', 'route
 def main(a):
     os.chdir(ROOT)
     with contextlib.redirect_stdout(sys.stderr):
-        package = sp.Direct(a.src, (CODES, CODES, CODES, {'a.xml': 9}, {'a.xml': 7}))
+        package = sp.Direct(a.src, (CODES, VISITS, SETS, {'a.xml': 9}, {'a.xml': 7}))
     for n, title, body in BUGS:
         if a.bug and n != a.bug:
             continue
         print(f'\n{n}. {title}')
-        text = ('<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><component>'
+        header = PATIENT + (IN_HOSPITAL if n == 22 else '')
+        text = (f'<ClinicalDocument xmlns="urn:hl7-org:v3" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">{header}<component>'
                 f'<structuredBody>{body}</structuredBody></component></ClinicalDocument>')
         with contextlib.redirect_stdout(sys.stderr):
-            made = package.convert(sp.parse(text), 'a.xml', {'person_id': [9], 'provider_id': [5]})
-        rows = [(k, r) for k, v in made.items() for r in v]
+            made = package.convert(text, 'a.xml')
+        rows = [(k, r) for k, v in made.items() for r in v or [] if k.startswith(ONLY.get(n, '')) and k not in ('Person', 'Location')]
         for k, r in rows:
             show = {f: str(v) if 'date' in f else sp.plain(v) for f, v in r.items()
-                    if any(s in f for s in SHOWN) and not any(h in f for h in HIDDEN)}
+                    if (f in KEYS[n] if n in KEYS else any(s in f for s in SHOWN) and not any(h in f for h in HIDDEN))}
             print(f'   {k}: ' + ', '.join(f'{f}={v}' for f, v in show.items()))
         if not rows:
             print('   no record')

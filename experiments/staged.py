@@ -18,7 +18,7 @@ usage: python3 experiments/staged.py compare --src <package src> --xml <dir> [--
        python3 experiments/staged.py time    --src <package src> --xml <dir> [--concept CONCEPT.csv]
               [--repeats N] [--db staging.duckdb]
 """
-import argparse, contextlib, importlib, os, statistics, sys, time
+import argparse, contextlib, importlib, inspect, os, statistics, sys, time
 from collections import Counter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
@@ -39,7 +39,9 @@ class Direct:
         self.configs = self.package.get_meta_dict()
         name = self.package.__name__.rsplit('.', 1)[0]
         self.to_datetime = importlib.import_module(name + '.util').cast_to_datetime
-        self.maps = maps                                    # vocabulary, visits, value sets, patient ids, data partners
+        # vocabulary, visits, value sets, patient ids, data partners; newer versions use the first map for the next two
+        one_map = 'visit_map_dict' not in inspect.signature(self.package.process_string_to_dict).parameters
+        self.maps = (maps[0], *maps[3:]) if one_map else maps
 
     def convert(self, text, name):
         return self.package.process_string_to_dict(text, name, False, *self.maps)
