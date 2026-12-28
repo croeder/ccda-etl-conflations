@@ -177,12 +177,13 @@ staged: data | data/pkg/domain-first
 	@cat $(STAGED_REPORT)
 
 STAGED_SPARK = $(PY) experiments/staged_spark.py
+SHOW_ERROR = grep -E '^[A-Za-z_.]*(Error|Exception)\b' results/staged_spark.log | sort -u | head -5; echo "Failed; the whole log is in results/staged_spark.log"; exit 1
 STAGED_SPARK_REPORT = $(or $(RESULTS_DIR),results)/staged_spark_$(notdir $(PADDED)).md
 staged-spark: data | data/pkg/domain-first
 	@$(PY) -c 'import duckdb, pyspark, pyarrow' 2>/dev/null || $(PY) -m pip install -q -r requirements.txt
-	$(STAGED_SPARK) compare $(STAGED_ARGS) > $(STAGED_SPARK_REPORT) 2>>results/stderr.log || { cat $(STAGED_SPARK_REPORT); exit 1; }
+	$(STAGED_SPARK) compare $(STAGED_ARGS) > $(STAGED_SPARK_REPORT) 2>results/staged_spark.log || { cat $(STAGED_SPARK_REPORT); $(SHOW_ERROR); }
 	@echo >> $(STAGED_SPARK_REPORT)
-	$(STAGED_SPARK) time $(STAGED_ARGS) --repeats $(REPEATS) >> $(STAGED_SPARK_REPORT) 2>>results/stderr.log
+	$(STAGED_SPARK) time $(STAGED_ARGS) --repeats $(REPEATS) >> $(STAGED_SPARK_REPORT) 2>results/staged_spark.log || { $(SHOW_ERROR); }
 	@cat $(STAGED_SPARK_REPORT)
 
 report:

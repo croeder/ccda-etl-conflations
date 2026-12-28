@@ -4,5 +4,6 @@ output/
 synthea-with-dependencies.jar
 __pycache__/
 results/stderr.log
+results/staged_spark.log
 # run archives go to GitHub Releases (scripts/pack_run.py), not into git
 runs/*/assets/

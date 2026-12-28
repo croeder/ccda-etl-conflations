@@ -75,6 +75,7 @@ class SparkStaged:
     def __init__(self, work, cores):
         from pyspark.sql import SparkSession
         os.environ['NO_TYPEGUARD'] = '1'
+        os.environ['PYSPARK_PYTHON'] = sys.executable      # or the workers run whichever python3 comes first, without the packages
         # so that the workers can find this file, the adapter and the package's helpers
         os.environ['PYTHONPATH'] = os.pathsep.join([os.path.join(ROOT, d) for d in ('experiments', 'lib', 'staging')]
                                                    + [p for p in [os.environ.get('PYTHONPATH')] if p])
