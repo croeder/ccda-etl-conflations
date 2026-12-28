@@ -55,11 +55,11 @@ if rows:
 rows = load('step1_spark_design')
 if rows:
     out += ['## Spark design on one machine (step1_spark_design)', '',
-            '| host | variant | files | MB | cores | batch | seconds | MB/s | records |',
-            '| --- | --- | --- | --- | --- | --- | --- | --- | --- |']
+            '| host | variant | package | type checking | files | MB | cores | batch | seconds | of which maps | MB/s | records |',
+            '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |']
     for r in rows:
-        out.append(f"| {r['host']} | {r['variant']} | {r['files']} | {r['MB']} | {r['cores_used']} | {r['batch']} | {r['seconds']} | {r['MB_per_s']} | {r['records']} |")
-    out += ['', 'A multiprocessing baseline; B plain Spark; C with the EAV pivot; D with per-batch rebuilds; E typed per-table outputs from a persisted RDD.', '']
+        out.append(f"| {r['host']} | {r['variant']} | {r['package_commit']} | {r.get('typeguard', '')} | {r['files']} | {r['MB']} | {r['cores_used']} | {r['batch']} | {r['seconds']} | {r.get('maps_s', '')} | {r['MB_per_s']} | {r['records']} |")
+    out += ['', 'A multiprocessing baseline; B plain Spark; C with the EAV pivot; D with per-batch rebuilds; E typed per-table outputs from a persisted RDD. JA, JB, JC and JE are the same designs with the Java converter, whose maps are made before timing starts.', '']
 
 if len(out) == 2:
     out.append('No results yet.')

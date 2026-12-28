@@ -4,7 +4,7 @@ concept maps, convert one document.
 Maps come from a CONCEPT.csv (tab-separated, OMOP layout) when one is given, so
 routing by domain follows the real vocabulary; codes not in it stay unmapped. With no
 CONCEPT.csv the maps are synthetic, with domains guessed by code system."""
-import glob, os, re, sys, types
+import glob, os, re, sys, time, types
 from collections import defaultdict
 
 # The package overlays user_mappings on its configurations when git, run in the caller's
@@ -21,6 +21,7 @@ GUESS = {'2.16.840.1.113883.6.1': 'Measurement', '2.16.840.1.113883.6.96': 'Cond
          '2.16.840.1.113883.6.90': 'Condition', '2.16.840.1.113883.12.292': 'Drug'}
 
 _LD = None
+maps_seconds = 0.0   # time spent in build_maps by this process
 
 
 def load_package(src):
@@ -32,6 +33,10 @@ def load_package(src):
         sys.modules.setdefault('foundry.transforms', ft)
         if src not in sys.path:
             sys.path.insert(0, src)
+        # an environment variable, so pool workers and Spark's Python workers see it too
+        if os.environ.get('NO_TYPEGUARD') == '1':
+            tg = types.ModuleType('typeguard'); tg.typechecked = lambda f=None, **k: f if f else (lambda g: g)
+            sys.modules['typeguard'] = tg
         import logging
         logging.disable(logging.WARNING)
         try:                                   # before the April 2026 rename
@@ -59,6 +64,15 @@ def list_files(xml_dir):
 
 def build_maps(files, concept=None):
     """Return (codemap, visitmap, valueset, mspi, partner) dicts for these files."""
+    global maps_seconds
+    t = time.perf_counter()
+    try:
+        return _build_maps(files, concept)
+    finally:
+        maps_seconds += time.perf_counter() - t
+
+
+def _build_maps(files, concept):
     from lxml import etree
     codes = set()
     for f in files:

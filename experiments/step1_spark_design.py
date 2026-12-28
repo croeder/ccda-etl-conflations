@@ -20,8 +20,10 @@ feature of the CLAD production transform (omop_eav_dict.py):
   G  F with the fix: each batch repartitioned after the checkpoint, one file per task
 
 usage: python3 experiments/step1_spark_design.py --src <package src> --xml <dir> --concept <CONCEPT.csv>
-                              [--cores N] [--batch 1000] [--variants ABCD] [--out DIR]
-Prints one line per variant and appends to results/step1_spark_design.csv.
+                              [--cores N] [--batch 1000] [--variants ABCD] [--out DIR] [--no-typeguard]
+Prints one line per variant and writes results/step1_spark_design.csv. maps_s is the part of
+seconds spent building the concept maps from the documents, which experiments/step1_java.py does
+before its timing starts; subtract it to compare the two.
 """
 import argparse, csv, json, os, shutil, sys, time
 from multiprocessing import Pool
@@ -40,7 +42,10 @@ ap.add_argument('--f-batch', type=int, default=32, help='files per batch in vari
 ap.add_argument('--variants', default='ABCDE')
 ap.add_argument('--out', default='/tmp/step1_out')
 ap.add_argument('--driver-memory', default='4g')
+ap.add_argument('--no-typeguard', action='store_true', help='replace runtime type checking with a no-op, in every worker')
 args = ap.parse_args()
+if args.no_typeguard:
+    os.environ['NO_TYPEGUARD'] = '1'
 
 bc.load_package(args.src)   # fails here, not in every pool worker, if --src is wrong
 FILES = bc.list_files(args.xml)
@@ -244,13 +249,14 @@ if __name__ == '__main__':
         outdir = os.path.join(args.out, v)
         shutil.rmtree(outdir, ignore_errors=True)
         os.makedirs(outdir)
+        bc.maps_seconds = 0.0
         t = time.perf_counter()
         n = RUN[v](outdir)
         dt = time.perf_counter() - t
-        results.append((v, len(FILES), round(MB, 1), args.cores, args.f_batch if v in 'FG' else args.batch, round(dt, 1), round(MB / dt, 2), n))
+        results.append((v, len(FILES), round(MB, 1), args.cores, args.f_batch if v in 'FG' else args.batch, round(dt, 1), round(MB / dt, 2), n, 'off' if args.no_typeguard else 'on', round(bc.maps_seconds, 1)))
         print(f'{v}: files={len(FILES)} MB={MB:.1f} cores={args.cores} batch={args.f_batch if v in "FG" else args.batch} '
-              f'seconds={dt:.1f} MB/s={MB / dt:.2f} records={n}', flush=True)
-    cols = ['variant', 'files', 'MB', 'cores_used', 'batch', 'seconds', 'MB_per_s', 'records']
+              f'seconds={dt:.1f} MB/s={MB / dt:.2f} records={n} maps_s={bc.maps_seconds:.1f}', flush=True)
+    cols = ['variant', 'files', 'MB', 'cores_used', 'batch', 'seconds', 'MB_per_s', 'records', 'typeguard', 'maps_s']
     inputs = os.path.basename(os.path.normpath(args.xml))
     print('results:', res.write('step1_spark_design', [{'inputs': inputs, **dict(zip(cols, r))} for r in results], args.src,
-                                config=('inputs', 'variant', 'cores_used', 'batch')))
+                                config=('inputs', 'variant', 'cores_used', 'batch', 'typeguard')))

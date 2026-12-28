@@ -6,6 +6,8 @@
 #   make narrative      the same documents at several narrative shares
 #   make step1          Spark design on one machine: A multiprocessing, B Spark, C EAV, D batches, E per-table outputs
 #   make batching       step1 variants B, F and G on the original package branch: the cost of the production batch selection
+#   make designs        step1 variants A, C, D and E on the original package branch, then A, B, C and E with
+#                       the fastest Python (domain-first, type checking off) and with the Java port
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make records        compare the records each package branch produces, value for value
 #   make report         summarize results/*.csv
@@ -44,6 +46,9 @@ REPEATS  ?= 3
 # Each is cloned from PKG_REPO into data/pkg/<branch> the first time.
 PKG_REPO ?= https://github.com/croeder/CCDA_OMOP_Conversion_Package.git
 VARIANT_BRANCHES ?= original speedups domain-first
+# Java port of the package, for `make designs`
+JAVA_REPO_URL ?= https://github.com/croeder/ccda2omop-java.git
+JAVA_REPO     ?= data/ccda2omop-java
 VARIANT_PKGS = $(addprefix data/pkg/,$(VARIANT_BRANCHES))
 
 RAW     = data/raw_p$(PATIENTS)_s$(SEED)
@@ -52,7 +57,7 @@ CONCEPT = data/CONCEPT_p$(PATIENTS)_s$(SEED).csv
 GOFLAG  = $(if $(GO),--go $(GO),)
 
 .DELETE_ON_ERROR:
-.PHONY: FORCE vocab all data parse-split narrative step1 batching variants records report venv
+.PHONY: FORCE vocab all data parse-split narrative step1 batching designs variants records report venv
 
 all: data parse-split narrative step1 report
 
@@ -117,6 +122,15 @@ data/pkg/%:
 
 batching: data | data/pkg/original
 	$(PY) experiments/step1_spark_design.py --src data/pkg/original/src --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --variants BFG --out data/step1_out 2>>results/stderr.log
+
+data/ccda2omop-java:
+	git clone -q --depth 1 $(JAVA_REPO_URL) $@
+
+# One file per batch in D. The original package's variant B is in `make batching`.
+designs: data | data/pkg/original data/pkg/domain-first $(JAVA_REPO)
+	$(PY) experiments/step1_spark_design.py --src data/pkg/original/src --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --batch 1 --variants ACDE --out data/step1_out 2>>results/stderr.log
+	$(PY) experiments/step1_spark_design.py --src data/pkg/domain-first/src --xml $(PADDED) $(CONCEPT_ARG) --cores $(CORES) --batch 1 --variants ABCE --no-typeguard --out data/step1_out 2>>results/stderr.log
+	$(PY) experiments/step1_java.py --java-repo $(JAVA_REPO) --xml $(PADDED) --concept $(CONCEPT) --cores $(CORES) --out data/step1_out/java 2>>results/stderr.log
 
 variants: data | $(VARIANT_PKGS)
 	@set -e; first=1; for p in $(VARIANT_PKGS); do l=$$(basename $$p); \

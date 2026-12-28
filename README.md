@@ -75,7 +75,7 @@ Each variant converts the same documents with the same package code, on one mach
 | F | B, with files picked in batches as the production transform did, which leaves each batch on one core | B | cost of that batch selection |
 | G | F, with each batch repartitioned to one file per task | F | time recovered by repartitioning |
 
-`make step1` runs A to E. `make batching` runs B, F and G on the "original" package branch.
+`make step1` runs A to E. `make batching` runs B, F and G on the "original" package branch. `make designs` runs A, C, D and E on "original", then A, B, C and E on "domain-first" with type checking off and with [the Java port](https://github.com/croeder/ccda2omop-java), recorded as JA, JB, JC and JE. Every run behind the published averages is in [results/designs_raw_p20_s42_n0.5.md](results/designs_raw_p20_s42_n0.5.md).
 
 ## Running
 
@@ -138,7 +138,7 @@ The extract behind the published results has no CVX or CPT4 concepts, so `make` 
 
 ```
 Makefile              targets above
-experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py, compare_records.py
+experiments/          parse_split.py, narrative_sweep.py, step1_spark_design.py, step1_java.py, compare_records.py
 lib/                  bench_common.py (package loading, maps, conversion), results.py (CSV with machine columns)
 scripts/              run_synthea.sh, pad_narrative.py, make_real_concept.py, report.py, size_report.py, combine_docs.py, pack_run.py
 runs/                 one folder per saved run: MANIFEST.json, parse_split.csv, SUMMARY.md
