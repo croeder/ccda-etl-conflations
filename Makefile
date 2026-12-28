@@ -11,7 +11,7 @@
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make records        compare the records each package branch produces, value for value
 #   make account        what became of each source entry: the row it became, or why it has none
-#   make staged         a staging layer for the Procedures section: same records as the package, and times for both
+#   make staged         a staging layer for Procedures and Results: same records as the package, and times for both
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #
@@ -165,7 +165,7 @@ account: data | data/pkg/$(BASELINE)
 	  --entries data/entries_$(notdir $(PADDED)).csv > $(or $(RESULTS_DIR),results)/account_$(notdir $(PADDED)).md 2>>results/stderr.log
 	@sed -n '1,/^## By section/p' $(or $(RESULTS_DIR),results)/account_$(notdir $(PADDED)).md
 
-STAGED = $(PY) experiments/staged_procedures.py
+STAGED = $(PY) experiments/staged.py
 STAGED_ARGS = --src data/pkg/domain-first/src --xml $(PADDED) $(CONCEPT_ARG)
 STAGED_REPORT = $(or $(RESULTS_DIR),results)/staged_$(notdir $(PADDED)).md
 staged: data | data/pkg/domain-first

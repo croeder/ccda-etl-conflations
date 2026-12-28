@@ -1,4 +1,4 @@
-"""The staged Procedures pipeline must give the package's records on entries Synthea never makes:
+"""The staged pipeline must give the package's records on entries Synthea never makes:
 other statements, moods and statuses, time ranges, values, units, devices, and missing or odd parts.
 
 Needs duckdb, pandas and the package in data/pkg/domain-first (`make records` puts it there); skipped without them.
@@ -13,7 +13,7 @@ SRC = os.path.join(ROOT, 'data', 'pkg', 'domain-first', 'src')
 sys.path.insert(0, os.path.join(ROOT, 'experiments'))
 try:
     import duckdb, pandas  # noqa: F401
-    import staged_procedures as sp
+    import staged as sp
 except ImportError:
     sp = None
 
@@ -23,6 +23,7 @@ CODES = {(SNOMED, k): [{'source_concept_id': i, 'target_domain_id': d, 'target_c
          for i, (k, d) in enumerate(DOMAINS.items(), 1)}
 CODES[SNOMED, 'v'] = [{'source_concept_id': 20, 'target_domain_id': 'Meas Value', 'target_concept_id': 120}]
 CODES[SNOMED, 'w'] = [{'source_concept_id': 21, 'target_domain_id': 'Meas Value', 'target_concept_id': 121}]
+CODES['http://unitsofmeasure.org', 'mg'] = [{'source_concept_id': 31, 'target_domain_id': 'Unit', 'target_concept_id': 131}]
 CODES[UCUM, 'mg'] = [{'source_concept_id': 30, 'target_domain_id': 'Unit', 'target_concept_id': 130}]
 
 TIMES = ['', '<effectiveTime value="20200102030405"/>', '<effectiveTime value="20200102"/>',
@@ -34,7 +35,7 @@ TIMES = ['', '<effectiveTime value="20200102030405"/>', '<effectiveTime value="2
 VALUES = ['', '<value xsi:type="PQ" value="5" unit="mg"/>', '<value xsi:type="PQ" value="5.25" unit="unknown"/>',
           f'<value xsi:type="CD" code="v" codeSystem="{SNOMED}"/>', f'<value xsi:type="CE" code="w" codeSystem="{SNOMED}"/>',
           f'<value xsi:type="CD" code="v" codeSystem="{SNOMED}"/><value xsi:type="CE" code="w" codeSystem="{SNOMED}"/>',
-          '<value xsi:type="CD" code="nowhere" codeSystem="x"/>', '<value xsi:type="ST">some\ntext</value>',
+          f'<value xsi:type="CO" code="v" codeSystem="{SNOMED}"/>', '<value xsi:type="CD" code="nowhere" codeSystem="x"/>', '<value xsi:type="ST">some\ntext</value>',
           '<value xsi:type="ST">' + 'long ' * 20 + '</value>', '<value xsi:type="INT" value="3"/>',
           '<value xsi:type="INT" value="3"/><value xsi:type="PQ" value="4" unit="mg"/>']
 IDS = [None, '', '<id nullFlavor="UNK"/><id root="second"/>', '<id root="' + 'x' * 60 + '"/>']
@@ -77,8 +78,16 @@ def entries():
         yield entry(tag, code, negated=' negationInd="true"')
 
 
-def section(template, body):
-    return f'<component><section><templateId root="2.16.840.1.113883.10.20.22.2.{template}"/>{body}</section></component>'
+def panel(body):
+    """The same entries as results in one panel, whose own code, status and time must not reach them."""
+    body = body.replace('<entry>', '<component>').replace('</entry>', '</component>')
+    return (f'<entry><organizer classCode="BATTERY" moodCode="EVN"><id root="panel"/><code code="m" codeSystem="{SNOMED}"/>'
+            f'<statusCode code="completed"/>{TIMES[1]}{body}</organizer></entry>')
+
+
+def section(templates, body):
+    ids = ''.join(f'<templateId root="2.16.840.1.113883.10.20.22.2.{t}"/>' for t in templates.split())
+    return f'<component><section>{ids}{body}</section></component>'
 
 
 def document(*sections):
@@ -94,7 +103,9 @@ class SameRecords(unittest.TestCase):
             return ''.join(entries())
         cls.docs = {'both.xml': document(section('7', body()), section('7.1', body())),
                     'repeats.xml': document(section('7', entry('procedure', 'p', id='<id root="same"/>', time=TIMES[1]) * 3)),
-                    'devices.xml': document(section('23', body())), 'other.xml': document(section('3', body())),
+                    'devices.xml': document(section('23', body())), 'results.xml': document(section('3', panel(body())), section('3.1', panel(body()) + panel('')), section('3 3.1', panel(body()))),
+                    'mixed.xml': document(section('7 3', body() + panel(body()))),
+                    'loose.xml': document(section('3', body())), 'other.xml': document(section('4', panel(body()))),
                     'empty.xml': document()}
         names = list(cls.docs)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -129,6 +140,15 @@ class SameRecords(unittest.TestCase):
 
     def test_no_provider_or_visit(self):
         self.check({})
+
+    def test_results_point_to_their_panel(self):
+        staged = sp.Staged(':memory:', self.direct.to_datetime)
+        two = panel(entry('observation', 'm') + entry('procedure', 'p')) + panel(entry('observation', 'o'))
+        staged.fill([sp.parse(document(section('3', two), section('7', entry('procedure', 'p'))))], [{'person_id': [9]}], ['a.xml'],
+                    self.direct.partner)
+        rows = staged.db.execute('SELECT event_id, parent_event_id, statement FROM staging_event ORDER BY event_id').fetchall()
+        self.assertEqual(rows, [(1, None, 'organizer'), (2, 1, 'observation'), (3, 1, 'procedure'), (4, None, 'organizer'),
+                                (5, 4, 'observation'), (6, None, 'procedure')])
 
 
 if __name__ == '__main__':

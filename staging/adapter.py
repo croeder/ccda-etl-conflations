@@ -1,11 +1,13 @@
-"""C-CDA to staging: the format-specific parser the paper calls an adapter, for the Procedures section.
+"""C-CDA to staging: the format-specific parser the paper calls an adapter, for the
+Procedures and Results sections.
 
-It reads the same places in the document as the conversion package's configurations, and turns
+It reads the same places in the document as the conversion package's configurations for them, and turns
 dates into dates with the package's own function, so a difference in the output comes from the
 design and not from the extraction. It looks up no vocabulary.
 
 Every entry is read once and kept, whatever its mood, status or code, because which of those
-matter depends on the OMOP table, and that isn't known until the code is mapped.
+matter depends on the OMOP table, and that isn't known until the code is mapped. A results panel is
+staged as an event of its own, and each result in it points to it.
 """
 from lxml import etree
 
@@ -13,15 +15,19 @@ NS = {'hl7': 'urn:hl7-org:v3'}
 V3, TYPE = '{urn:hl7-org:v3}', '{http://www.w3.org/2001/XMLSchema-instance}type'
 PROCEDURES = ('2.16.840.1.113883.10.20.22.2.7', '2.16.840.1.113883.10.20.22.2.7.1')
 DEVICES = '2.16.840.1.113883.10.20.22.2.23'
+RESULTS = ('2.16.840.1.113883.10.20.22.2.3', '2.16.840.1.113883.10.20.22.2.3.1')
+ALL = ('procedures', 'results')
 UDI = '2.16.840.1.113883.3.3719'
 STATEMENTS = {V3 + 'procedure', V3 + 'act', V3 + 'observation'}
+IN_PANEL = {V3 + 'procedure', V3 + 'observation'}
 
 SECTIONS = etree.XPath('./hl7:component/hl7:structuredBody/hl7:component/hl7:section', namespaces=NS)
 DEVICE_CODE = etree.XPath('hl7:participant/hl7:participantRole/hl7:playingDevice/hl7:code', namespaces=NS)
 DEVICE_ID = etree.XPath(f'hl7:participant/hl7:participantRole/hl7:id[@root="{UDI}"]', namespaces=NS)
 
 COLUMNS = {
-    'staging_event': ['event_id', 'patient_id', 'event_type', 'start_datetime', 'source_format', 'document_id', 'section',
+    'staging_event': ['event_id', 'patient_id', 'event_type', 'start_datetime', 'source_format', 'document_id',
+                      'parent_event_id', 'section',
                       'statement', 'statement_number', 'source_id_root', 'source_id_extension', 'mood_code', 'status_code',
                       'negated', 'time_value', 'time_low', 'time_high', 'time_high_known', 'time_high_day_only',
                       'time_high_known_day_only'],
@@ -36,8 +42,15 @@ def day_only(text):
     return (len(text) == 8 and text.isdigit()) or (len(text) == 10 and '-' in text)
 
 
+def children(e, wrapper, tags):
+    """The statements inside each of e's entry or component elements."""
+    for w in e.iterchildren(V3 + wrapper):
+        yield from w.iterchildren(*tags)
+
+
 class Adapter:
-    def __init__(self, to_datetime):
+    def __init__(self, to_datetime, sections=ALL):
+        self.sections = sections
         self.to_datetime = to_datetime          # the package's cast_to_datetime
         self.rows = {t: [] for t in COLUMNS}
         self.event_id = 0
@@ -46,19 +59,25 @@ class Adapter:
         return self.to_datetime(text) if text else None
 
     def read(self, document, document_id, patient_id):
-        """Stage every entry in the sections the package's Procedures configurations read."""
+        """Stage every entry the package's configurations for these sections could read."""
         number = 0
         for section in SECTIONS(document):
             templates = {t.get('root') for t in section.iterchildren(V3 + 'templateId')}
-            kind = 'procedures' if templates.intersection(PROCEDURES) else 'devices' if DEVICES in templates else None
-            if kind is None:
-                continue
-            for entry in section.iterchildren(V3 + 'entry'):
-                for e in entry.iterchildren(*STATEMENTS):
+            if 'procedures' in self.sections:
+                kind = 'procedures' if templates.intersection(PROCEDURES) else 'devices' if DEVICES in templates else None
+                if kind:
+                    for e in children(section, 'entry', STATEMENTS):
+                        number += 1
+                        self.entry(e, kind, number, document_id, patient_id)
+            if 'results' in self.sections and templates.intersection(RESULTS):
+                for panel in children(section, 'entry', {V3 + 'organizer'}):
                     number += 1
-                    self.entry(e, kind, number, document_id, patient_id)
+                    parent = self.entry(panel, 'results', number, document_id, patient_id)
+                    for e in children(panel, 'component', IN_PANEL):
+                        number += 1
+                        self.entry(e, 'results', number, document_id, patient_id, parent)
 
-    def entry(self, e, section, number, document_id, patient_id):
+    def entry(self, e, section, number, document_id, patient_id, parent=None):
         self.event_id += 1
         n, statement = self.event_id, e.tag[len(V3):]
         code = status = source = None
@@ -91,7 +110,8 @@ class Adapter:
         known_text = known.get('value') if known is not None else None
         high, known = self.time(high_text), self.time(known_text)
         self.rows['staging_event'].append((
-            n, patient_id, 'procedure', value or low or high, 'C-CDA', document_id, section, statement, number,
+            n, patient_id, 'result' if section == 'results' else 'procedure', value or low or high, 'C-CDA', document_id,
+            parent, section, statement, number,
             source.get('root') if source is not None else None, source.get('extension') if source is not None else None,
             e.get('moodCode'), status, e.get('negationInd') == 'true', value, low, high, known,
             day_only(high_text), day_only(known_text)))
@@ -106,6 +126,7 @@ class Adapter:
                 self.rows['staging_device_detail'].append((n, udi[0].get('extension')))
         if values:
             self.values(n, values)
+        return n
 
     def values(self, n, values):
         first = values[0]

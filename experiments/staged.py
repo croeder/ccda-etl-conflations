@@ -1,40 +1,41 @@
-"""A staging layer for C-CDA Procedures: does it give the same OMOP records, and when is it faster?
+"""A staging layer for two C-CDA sections, Procedures and Results: does it give the same OMOP records, and when is it faster?
 
 "Engineering the missing middle" (doi:10.1093/jamia/ocag193) proposes a staging layer between the
 parser and the vocabulary mapping, and sketches one in its Table 1. This experiment fills in that
-sketch for one C-CDA section, the paper's own example, and converts it to OMOP in SQL (DuckDB).
+sketch for Procedures, the paper's own example, and for Results, and converts both to OMOP in SQL (DuckDB).
 
   compare   convert the documents both ways and compare every field of every record
   time      time both ways, for a first run and for the two kinds of re-run
 
-The direct pipeline is the conversion package's eight Procedures configurations, unchanged. Facts
+The direct pipeline is the conversion package's configurations for the same sections, unchanged. Facts
 that belong to a whole document (person, provider, visit) come from the package's own header and
 encounter configurations and are given to both pipelines, outside the timings.
 
 `time` also measures "same code, nothing saved": the adapter and the SQL run together, with the
 staging tables in memory and thrown away. It separates what staging saves from what comes of
-rewriting the package's general code as an adapter for one section.
+rewriting the package's general code as an adapter for a few sections.
 
-usage: python3 experiments/staged_procedures.py compare --src <package src> --xml <dir> [--concept CONCEPT.csv]
-       python3 experiments/staged_procedures.py time    --src <package src> --xml <dir> [--concept CONCEPT.csv]
+usage: python3 experiments/staged.py compare --src <package src> --xml <dir> [--concept CONCEPT.csv]
+       python3 experiments/staged.py time    --src <package src> --xml <dir> [--concept CONCEPT.csv]
               [--repeats N] [--db staging.duckdb]
+       --sections procedures,results limits either step to one of the sections
 """
-import argparse, contextlib, datetime, importlib, os, statistics, sys, time
+import argparse, contextlib, datetime, importlib, os, re, statistics, sys, time
 from collections import Counter, defaultdict
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path[:0] = [os.path.join(ROOT, 'lib'), os.path.join(ROOT, 'staging')]
 import bench_common as bc
 
-PROCEDURES = '2.16.840.1.113883.10.20.22.2.7'
+TEMPLATES = {'procedures': '10.20.22.2.7', 'results': '10.20.22.2.3'}     # a configuration's path names its section's template
 CONTEXT = ('person_id', 'provider_id', 'visit_occurrence_id')
 TABLES = ('procedure_occurrence', 'measurement', 'observation', 'device_exposure')
 
 
 class Direct:
-    """The conversion package, limited to the configurations that read the Procedures section."""
+    """The conversion package, limited to the configurations that read the given sections."""
 
-    def __init__(self, src, maps):
+    def __init__(self, src, maps, sections=tuple(TEMPLATES)):
         os.environ['NO_TYPEGUARD'] = '1'                    # same records either way; see `make records`
         with contextlib.redirect_stdout(sys.stderr):
             LD = bc.load_package(src)
@@ -42,15 +43,19 @@ class Direct:
         name = LD.__name__.rsplit('.', 1)[0]
         self.to_datetime = importlib.import_module(name + '.util').cast_to_datetime
         meta = LD.get_meta_dict()
-        self.configs = {k: v for k, v in meta.items() if PROCEDURES in v['root']['element']}
+        self.configs = {k: v for k, v in meta.items() if self.reads(v, sections)}
         # everything that can give a document its person, provider or visit
-        self.context_configs = {k: v for k, v in meta.items() if k not in self.configs
+        self.context_configs = {k: v for k, v in meta.items() if not self.reads(v, TEMPLATES)
                                 and any(f in v and v[f]['config_type'] != 'FK' and v[f]['config_type'] for f in CONTEXT)
                                 and v['root'].get('expected_domain_id') in ('Person', 'Provider', 'Visit')}
         codemap, visit, valueset, mspi, partner = maps
         vt.set_codemap_dict(codemap); vt.set_visitmap_dict(visit); vt.set_valueset_dict(valueset)
         vt.set_mspi_map(mspi); vt.set_partner_map(partner)
         self.partner = partner
+
+    @staticmethod
+    def reads(config, sections):
+        return any(re.search(re.escape(TEMPLATES[s]) + '["\']', config['root']['element']) for s in sections)
 
     def context(self, tree, name):
         pk = defaultdict(list)
@@ -78,11 +83,11 @@ def only(values):
 
 
 class Staged:
-    def __init__(self, path, to_datetime):
+    def __init__(self, path, to_datetime, sections=tuple(TEMPLATES)):
         import duckdb
         self.db = duckdb.connect(path)
         self.db.execute('SET threads TO 1')                 # the direct pipeline has one core too
-        self.to_datetime = to_datetime
+        self.to_datetime, self.sections = to_datetime, sections
 
     def sql(self, name):
         with open(os.path.join(ROOT, 'staging', name), encoding='utf-8') as f:
@@ -104,7 +109,7 @@ class Staged:
 
     def fill(self, trees, contexts, names, partner):
         import adapter
-        a = adapter.Adapter(self.to_datetime)
+        a = adapter.Adapter(self.to_datetime, self.sections)
         self.sql('schema.sql')
         docs = []
         for i, (tree, context, name) in enumerate(zip(trees, contexts, names)):
@@ -140,7 +145,7 @@ def setup(a):
     files = bc.list_files(a.xml)
     codemap, visit, valueset, _, _ = bc.build_maps(files, a.concept)
     names = [os.path.basename(p) for p in files]
-    direct = Direct(a.src, (codemap, visit, valueset, {n: 900000 + i for i, n in enumerate(names)}, {n: 7 for n in names}))
+    direct = Direct(a.src, (codemap, visit, valueset, {n: 900000 + i for i, n in enumerate(names)}, {n: 7 for n in names}), a.sections)
     return codemap, direct, documents(files)
 
 
@@ -152,7 +157,7 @@ def compare(a):
             tree = parse(text)
             contexts.append(direct.context(tree, name))
             expected.update((i, key(r)) for rows in direct.convert(tree, name, contexts[i]).values() for r in rows)
-        staged = Staged(':memory:', direct.to_datetime)
+        staged = Staged(':memory:', direct.to_datetime, a.sections)
         staged.fill((parse(t) for _, t in docs), contexts, names, direct.partner)
     staged.vocabulary(codemap)
     staged.sql('to_omop.sql')
@@ -164,7 +169,9 @@ def compare(a):
     print('  ' + ', '.join(f'{k} {v:,}' for k, v in sorted(by.items())))
     for (i, m), (j, x) in list(zip(sorted(missing), sorted(extra)))[:3]:
         print(f'  {names[i]}\n    direct only: {sorted(set(m) - set(x))}\n    staged only: {sorted(set(x) - set(m))}', file=sys.stderr)
-    return 1 if missing or extra else 0
+    if not expected:
+        print('nothing was compared: no record from either pipeline, so check the vocabulary')
+    return 1 if missing or extra or not expected else 0
 
 
 def timed(f, repeats):
@@ -193,7 +200,7 @@ def time_all(a):
 
     if os.path.exists(a.db):
         os.remove(a.db)
-    saved, memory = Staged(a.db, direct.to_datetime), Staged(':memory:', direct.to_datetime)
+    saved, memory = (Staged(p, direct.to_datetime, a.sections) for p in (a.db, ':memory:'))
     for s in (saved, memory):
         s.vocabulary(codemap)
 
@@ -218,7 +225,7 @@ def time_all(a):
     rows = [('First run', out['direct'], out['unsaved'], out['fill'] + out['map']),
             ('Re-run, new vocabulary', out['direct'], out['unsaved'], out['map']),
             ('Re-run, adapter or schema changed', out['direct'], out['unsaved'], out['fill'] + out['map'])]
-    print(f'{len(docs)} documents, {size / 1e6:.0f} MB, {entries:,} Procedures entries, {records:,} records, one core, '
+    print(f'{len(docs)} documents, {size / 1e6:.0f} MB, {entries:,} staged entries ({", ".join(a.sections)}), {records:,} records, one core, '
           f'median of {a.repeats}. XML parsing alone takes {out["parse"]:.2f} s.\n')
     print('| Seconds | Direct (the package) | Same code, nothing saved | Staged |\n| --- | --- | --- | --- |')
     for name, *v in rows:
@@ -230,7 +237,8 @@ def time_all(a):
 ap = argparse.ArgumentParser()
 ap.add_argument('step', choices=['compare', 'time'])
 ap.add_argument('--src', required=True); ap.add_argument('--xml', required=True); ap.add_argument('--concept')
-ap.add_argument('--repeats', type=int, default=3); ap.add_argument('--db', default='data/staging_procedures.duckdb')
+ap.add_argument('--repeats', type=int, default=3); ap.add_argument('--db', default='data/staging.duckdb')
+ap.add_argument('--sections', type=lambda s: tuple(s.split(',')), default=tuple(TEMPLATES))
 if __name__ == '__main__':
     a = ap.parse_args()
     sys.exit({'compare': compare, 'time': time_all}[a.step](a) or 0)

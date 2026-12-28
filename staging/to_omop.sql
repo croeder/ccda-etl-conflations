@@ -1,5 +1,5 @@
--- Staging to OMOP for C-CDA Procedures: the vocabulary, the routing and the rules of each OMOP table.
--- Reproduces the records of the conversion package's eight Procedures configurations.
+-- Staging to OMOP for C-CDA Procedures and Results: the vocabulary, the routing and the rules of each OMOP table.
+-- Reproduces the records of the conversion package's 13 configurations for these two sections.
 --
 -- Input: the staging tables and codemap(code_system, code, source_concept_id, domain_id, concept_id).
 
@@ -32,7 +32,8 @@ SELECT v.event_id, v.result_value, clip(v.result_unit) AS unit, clip(v.first_val
        f.code AS first_code, f.code_system AS first_system, ce.code AS ce_code, ce.code_system AS ce_system,
        cd.code AS cd_code, cd.code_system AS cd_system,
        mf.concept_id AS first_concept_id, coalesce(mce.concept_id, mcd.concept_id, mf.concept_id) AS best_concept_id,
-       mu.concept_id AS unit_concept_id
+       coalesce(mce.concept_id, mcd.concept_id) AS typed_concept_id,
+       mu.concept_id AS unit_concept_id, mr.concept_id AS unit_by_url_concept_id
 FROM staging_measurement_detail v
 LEFT JOIN event_code f ON f.event_id = v.event_id AND f.code_type = 'value_first'
 LEFT JOIN event_code ce ON ce.event_id = v.event_id AND ce.code_type = 'value_ce'
@@ -40,21 +41,28 @@ LEFT JOIN event_code cd ON cd.event_id = v.event_id AND cd.code_type = 'value_cd
 LEFT JOIN codemap mf ON mf.code_system = f.code_system AND mf.code = f.code
 LEFT JOIN codemap mce ON mce.code_system = ce.code_system AND mce.code = ce.code
 LEFT JOIN codemap mcd ON mcd.code_system = cd.code_system AND mcd.code = cd.code
-LEFT JOIN codemap mu ON mu.code_system = '2.16.840.1.113883.6.8' AND mu.code = clip(v.result_unit);
+LEFT JOIN codemap mu ON mu.code_system = '2.16.840.1.113883.6.8' AND mu.code = clip(v.result_unit)
+-- one configuration, results to observation, looks units up under a URL instead of the OID C-CDA uses
+LEFT JOIN codemap mr ON mr.code_system = 'http://unitsofmeasure.org' AND mr.code = clip(v.result_unit);
 
 CREATE OR REPLACE TABLE procedure_occurrence AS
 WITH p AS (
-    SELECT *, coalesce(time_value, time_low, time_high) AS t
-    FROM event WHERE section = 'procedures' AND domain_id = 'Procedure' AND done
+    -- from Results the package fills in no provider and no source code
+    SELECT * REPLACE (CASE section WHEN 'procedures' THEN provider_id END AS provider_id),
+           section = 'procedures' AS is_procedures, coalesce(time_value, time_low, time_high) AS t
+    FROM event
+    WHERE domain_id = 'Procedure' AND ((section = 'procedures' AND done)
+           OR (section = 'results' AND (statement = 'observation' OR (statement = 'procedure' AND done))))
 )
 SELECT DISTINCT
        row_id(concat_ws('|', py(patient_id), py(provider_id), py(code), py(code_system), py(t::DATE), py(t),
                         py(id_root), py(id_extension))) AS procedure_occurrence_id,
        patient_id::BIGINT AS person_id, concept_id AS procedure_concept_id, t::DATE AS procedure_date, t AS procedure_datetime,
        32817 AS procedure_type_concept_id, NULL AS modifier_concept_id, NULL AS quantity, provider_id, visit_occurrence_id,
-       NULL AS visit_detail_id, join_code(code, code_system) AS procedure_source_value,
-       source_concept_id AS procedure_source_concept_id, '' AS modifier_source_value, data_partner_id, filename,
-       'PROCEDURE-from-procedure_' || statement AS cfg_name, document_id
+       NULL AS visit_detail_id, CASE WHEN is_procedures THEN join_code(code, code_system) END AS procedure_source_value,
+       CASE WHEN is_procedures THEN source_concept_id END AS procedure_source_concept_id,
+       CASE WHEN is_procedures THEN '' END AS modifier_source_value, data_partner_id, filename,
+       CASE WHEN is_procedures THEN 'PROCEDURE-from-procedure_' ELSE 'PROCEDURE-from-results_' END || statement AS cfg_name, document_id
 FROM p;
 
 CREATE OR REPLACE TABLE measurement AS
@@ -63,7 +71,8 @@ WITH m AS (
            concat_ws('|', py(ce_system), py(ce_code), py(cd_system), py(cd_code), py(first_system), py(first_code),
                      py(first_value), py(first_text)) AS value_source_value
     FROM event e LEFT JOIN event_value v USING (event_id)
-    WHERE section = 'procedures' AND domain_id = 'Measurement' AND (statement = 'procedure' OR (statement = 'act' AND done))
+    WHERE domain_id = 'Measurement' AND ((section = 'procedures' AND (statement = 'procedure' OR (statement = 'act' AND done)))
+           OR (section = 'results' AND statement <> 'organizer'))
 )
 SELECT DISTINCT
        row_id(concat_ws('|', py(patient_id), 'None', py(code), py(code_system), py(t::DATE), py(t), py(result_value),
@@ -75,19 +84,25 @@ SELECT DISTINCT
        CASE statement WHEN 'act' THEN code ELSE join_code(code, code_system) END AS measurement_source_value,
        CASE statement WHEN 'act' THEN NULL ELSE source_concept_id END AS measurement_source_concept_id,
        unit AS unit_source_value, value_source_value, data_partner_id, filename,
-       'MEASUREMENT-from-procedure_' || statement AS cfg_name, document_id,
+       CASE WHEN section = 'procedures' THEN 'MEASUREMENT-from-procedure_' || statement
+            WHEN statement = 'observation' THEN 'MEASUREMENT-from-results_organizer_observation'
+            ELSE 'MEASUREMENT-from-results_procedure' END AS cfg_name, document_id,
        CASE statement WHEN 'act' THEN 'RESULTS' END AS source_section
 FROM m;
 
 CREATE OR REPLACE TABLE observation AS
 WITH o AS (
-    SELECT e.*, v.* EXCLUDE (event_id),
+    -- from Results the package takes a coded value only if it is typed CE or CD, and writes 0 when there is none
+    SELECT e.*, v.* EXCLUDE (event_id) REPLACE (
+               CASE section WHEN 'results' THEN coalesce(typed_concept_id, 0) ELSE first_concept_id END AS first_concept_id,
+               CASE section WHEN 'results' THEN unit_by_url_concept_id ELSE unit_concept_id END AS unit_concept_id),
            -- for an act the package takes the date from one place and the datetime from three [D4]
            CASE statement WHEN 'act' THEN time_value ELSE coalesce(time_value, time_low, time_high) END::DATE AS d,
            coalesce(time_value, time_low, CASE statement WHEN 'act' THEN end_of_day(time_high, time_high_day_only)
                                                          ELSE time_high END) AS t
     FROM event e LEFT JOIN event_value v USING (event_id)
-    WHERE section = 'procedures' AND domain_id = 'Observation' AND (statement = 'procedure' OR (statement = 'act' AND done))
+    WHERE domain_id = 'Observation' AND ((section = 'procedures' AND (statement = 'procedure' OR (statement = 'act' AND done)))
+           OR (section = 'results' AND statement = 'observation'))
 )
 SELECT DISTINCT
        row_id(concat_ws('|', py(patient_id), 'None', py(code), py(code_system), py(d), py(t), py(first_text),
@@ -96,12 +111,14 @@ SELECT DISTINCT
        32827 AS observation_type_concept_id, result_value AS value_as_number, first_text AS value_as_string,
        first_concept_id AS value_as_concept_id, NULL AS qualifier_concept_id, unit_concept_id, NULL AS provider_id,
        CASE statement WHEN 'act' THEN NULL ELSE visit_occurrence_id END AS visit_occurrence_id, NULL AS visit_detail_id,
-       concat_ws('|', py(code), py(code_system), py(first_system), py(first_code), py(first_text), py(first_value))
+       CASE section WHEN 'results' THEN join_code(code, code_system)
+            ELSE concat_ws('|', py(code), py(code_system), py(first_system), py(first_code), py(first_text), py(first_value)) END
            AS observation_source_value,
-       CASE statement WHEN 'act' THEN NULL ELSE source_concept_id END AS observation_source_concept_id,
+       CASE WHEN statement = 'act' OR section = 'results' THEN NULL ELSE source_concept_id END AS observation_source_concept_id,
        unit AS unit_source_value, CASE statement WHEN 'act' THEN NULL ELSE '' END AS qualifier_source_value,
        data_partner_id, filename,
-       CASE statement WHEN 'act' THEN 'OBSERVATION-from-procedure_act' ELSE 'OBSERVATION-from-Procedure' END AS cfg_name,
+       CASE WHEN section = 'results' THEN 'Observation' WHEN statement = 'act' THEN 'OBSERVATION-from-procedure_act'
+            ELSE 'OBSERVATION-from-Procedure' END AS cfg_name,
        document_id
 FROM o;
 
@@ -115,7 +132,7 @@ WITH d AS (
     JOIN event_code c ON c.event_id = e.event_id AND c.code_type = 'device'
     JOIN codemap m ON m.code_system = c.code_system AND m.code = c.code
     LEFT JOIN staging_device_detail x ON x.event_id = e.event_id
-    WHERE statement = 'procedure' AND m.domain_id = 'Device'
+    WHERE section <> 'results' AND statement = 'procedure' AND m.domain_id = 'Device'
 )
 SELECT DISTINCT
        row_id(concat_ws('|', py(patient_id), py(provider_id), py(code), py(code_system), py(s::DATE), py(s), py(end_date),
