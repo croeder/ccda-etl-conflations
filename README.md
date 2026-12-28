@@ -75,6 +75,8 @@ The result depends on the vocabulary: a code missing from `CONCEPT.csv` has no d
 
 The times are for a first run, for a re-run with a new vocabulary, and for a re-run after the adapter or the staging tables change. A third pipeline runs the staged one's code with nothing saved, to separate what storing the staging layer saves from what comes of rewriting the package's general code for a few sections. `experiments/staged.py time --sections results` times one section alone.
 
+Reproducing the package's records also turned up bugs in the package. [PACKAGE_BUGS.md](PACKAGE_BUGS.md) lists them, and `python3 experiments/package_bugs.py` shows each one.
+
 ## The `step1` variants
 
 Each variant converts the same documents with the same package code, on one machine with the same number of cores. Only the machinery around the conversion changes, including the output format, so differences in time come from that machinery.
