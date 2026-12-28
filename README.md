@@ -52,7 +52,7 @@ Four changes make the conversion package faster. Each is measured by comparing b
 
 Changes 2 to 4 are compared with type checking off in both branches. `make variants` runs the `parse-split` experiment on all three branches and writes the times to `results/variants_<documents>.md`. A fifth change is to the Spark job, not the package, so it compares `step1` variants instead; `make report` writes those times to `results/REPORT.md`.
 
-`make records` checks that none of changes 1 to 4 alters the output. It converts the same documents with each branch, compares every field of every record by value and type, and writes the result to `results/records_<documents>.md`: [33 documents, 124,095 records](results/records_raw_p20_s42_n0.5.md).
+`make records` checks that none of changes 1 to 4 alters the output. It converts the same documents with each branch, compares every field of every record by value and type, and writes the result to `results/records_<documents>.md`: [33 documents, 128,197 records](results/records_raw_p20_s42_n0.5.md).
 
 | Speedup | Experiment | Compares branches |
 | --- | --- | --- |
@@ -120,7 +120,7 @@ Reproducing the package's records also turned up bugs in the package. [PACKAGE_B
 
 [ccda2omop-java](https://github.com/croeder/ccda2omop-java) is a port of the conversion package that reads the package's own configurations. It separates the design from its implementation: the same rules, on the same documents, in another language.
 
-`make java` converts the documents with it on one core, writes the times next to the Python branches' in `results/java_<documents>.md`, and compares every record with the "original" branch's in `results/java_records_<documents>.md`. It clones the port into `data/ccda2omop-java`; to use a local copy, set `JAVA_DIR`. It needs a JDK (17 or later), not only a runtime.
+`make java` first runs `make records`, so that both languages use the current vocabulary. It then converts the documents with the port on one core, writes the times next to the Python branches' in `results/java_<documents>.md`, and compares every record with the "original" branch's in `results/java_records_<documents>.md`. It clones the port into `data/ccda2omop-java`; to use a local copy, set `JAVA_DIR`. It needs a JDK (17 or later), not only a runtime.
 
 ## The `step1` variants
 
@@ -187,7 +187,7 @@ The download can't be scripted, because Athena needs a login.
 
 CPT4 is optional: the Synthea documents contain no CPT4 codes. To add it, select it as well, then follow the bundle's `readme.txt`, which needs a UMLS API key.
 
-The extract behind the published results has no CVX or CPT4 concepts, so `make` will report more codes found than those runs did.
+The letter's timings used an earlier, incomplete extract. With a complete one, `make` reports more codes found, and the 33 documents give 128,197 records instead of 124,095.
 
 ## Caveats
 

@@ -180,5 +180,17 @@ class MakefileDocumentsTest(MakefileCase):
                 self.assertIn('run_synthea.sh', self.dry_run(*args))
 
 
+class MakefileJavaTest(MakefileCase):
+    def test_Makefile_java_WHEN_records_are_left_from_an_earlier_run_SHOULD_convert_them_again(self):
+        """The saved records may come from another vocabulary than the one this run uses."""
+        os.makedirs(self.path('data/records_raw_p1_s42_n0.25'))
+        self.write('data/records_raw_p1_s42_n0.25/original.jsonl', '{}\n')
+        code, out = self.make('SLIM=' + self.slim(), '-n', target='java')
+        self.assertEqual(code, 0, out)
+        self.assertIn('compare_records.py maps', out)
+        self.assertIn('compare_records.py convert', out)
+        self.assertLess(out.index('compare_records.py convert'), out.index('java_convert.py'))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -192,8 +192,8 @@ staged-spark: data | data/pkg/domain-first
 $(JAVA_DIR)/build/ccda2omop.jar: | $(JAVA_DIR)
 	$(JAVA_DIR)/build.sh
 
-java: data | $(JAVA_DIR)/build/ccda2omop.jar
-	@[ -f $(RECORDS)/$(BASELINE).jsonl ] || $(MAKE) records
+# records runs every time: saved records may come from another vocabulary
+java: records | $(JAVA_DIR)/build/ccda2omop.jar
 	@$(PY) experiments/java_convert.py --java-dir $(JAVA_DIR) --java $(JAVA) --xml $(PADDED) --maps $(RECORDS)/maps --records-out $(RECORDS) \
 	  --labels $(VARIANT_BRANCHES) --repeats $(REPEATS) 2>>results/stderr.log > $(or $(RESULTS_DIR),results)/java_$(notdir $(PADDED)).md
 	@cat $(or $(RESULTS_DIR),results)/java_$(notdir $(PADDED)).md
