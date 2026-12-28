@@ -11,7 +11,7 @@
 #   make variants       parse-split on each package branch in VARIANT_BRANCHES, then a summary table
 #   make records        compare the records each package branch produces, value for value
 #   make account        what became of each source entry: the row it became, or why it has none
-#   make staged         a staging layer for four C-CDA sections: same records as the package, and times for both
+#   make staged         a staging layer for five C-CDA sections: same records as the package, and times for both
 #   make report         summarize results/*.csv
 #   make all            data, parse-split, narrative, step1, report
 #

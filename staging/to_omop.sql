@@ -1,5 +1,5 @@
--- Staging to OMOP for C-CDA Procedures, Results, Vital Signs and Medications: the vocabulary, the routing and the rules of each OMOP table.
--- Reproduces the records of the conversion package's configurations for these four sections. One of them, for dispenses, can match no valid
+-- Staging to OMOP for five C-CDA sections (Procedures, Results, Vital Signs, Medications, Problems): the vocabulary, the routing and the rules of each OMOP table.
+-- Reproduces the records of the conversion package's configurations for these five sections. One of them, for dispenses, can match no valid
 -- document, so there is nothing to reproduce and no rule for it here; the supplies are staged [D15].
 --
 -- Input: the staging tables and codemap(code_system, code, source_concept_id, domain_id, concept_id).
@@ -24,9 +24,9 @@ SELECT e.*, d.filename, d.data_partner_id, d.provider_id, d.visit_occurrence_id,
        c.code, c.code_system, m.domain_id, m.concept_id, m.source_concept_id
 FROM staging_event e
 JOIN staging_document d USING (document_id)
--- a medication's code is its product's
+-- a medication's code is its product's, and a problem's is its value
 LEFT JOIN event_code c ON c.event_id = e.event_id
-      AND c.code_type = CASE section WHEN 'medications' THEN 'product' ELSE 'event' END
+      AND c.code_type = CASE section WHEN 'medications' THEN 'product' WHEN 'problems' THEN 'value_first' ELSE 'event' END
 LEFT JOIN codemap m ON m.code_system = c.code_system AND m.code = c.code;
 
 CREATE OR REPLACE TEMP TABLE event_value AS
@@ -125,6 +125,24 @@ SELECT DISTINCT
             ELSE 'OBSERVATION-from-Procedure' END AS cfg_name,
        document_id
 FROM o;
+
+-- Mood, status and negation aren't checked, and a problem in any other domain is dropped, as the package does.
+CREATE OR REPLACE TABLE condition_occurrence AS
+WITH c AS (
+    SELECT *, coalesce(time_low_known, time_value) AS s, time_high_known::DATE AS end_date,
+           end_of_day(time_high_known, time_high_known_day_only) AS end_time
+    FROM event WHERE section = 'problems' AND statement = 'observation' AND domain_id = 'Condition'
+)
+SELECT DISTINCT
+       row_id(concat_ws('|', py(patient_id), py(provider_id), py(code), py(code_system), py(s::DATE), py(s), py(end_date),
+                        py(end_time), py(id_root), py(id_extension))) AS condition_occurrence_id,
+       patient_id::BIGINT AS person_id, concept_id AS condition_concept_id, s::DATE AS condition_start_date,
+       s AS condition_start_datetime, end_date AS condition_end_date, end_time AS condition_end_datetime,
+       32840 AS condition_type_concept_id, NULL AS condition_status_concept_id, '' AS stop_reason, provider_id,
+       visit_occurrence_id, NULL AS visit_detail_id, join_code(code, code_system) AS condition_source_value,
+       NULL AS condition_source_concept_id, '' AS condition_status_source_value, data_partner_id, filename,
+       'Condition' AS cfg_name, document_id
+FROM c;
 
 CREATE OR REPLACE TABLE drug_exposure AS
 WITH x AS (

@@ -1,6 +1,6 @@
 # Bugs found in the conversion package
 
-Found in December 2026 while reproducing the package's records through a staging layer ([staging/DECISIONS.md](staging/DECISIONS.md)). That covered four sections: Procedures, Results, Vital Signs and Medications. The other sections haven't been looked at this way.
+Found in December 2026 while reproducing the package's records through a staging layer ([staging/DECISIONS.md](staging/DECISIONS.md)). That has covered five sections: Procedures, Results, Vital Signs, Medications and Problems.
 
 Every bug here was reproduced on December 28, 2026 in the version used for the benchmarks (`original`, commit `177f1be`) and in the `domain-first` branch. All but number 13 are also in the package's `master` (commit `1b659ac`, April 18, 2026), where it is fixed. To see them:
 
@@ -9,7 +9,7 @@ python3 experiments/package_bugs.py             # all of them, benchmark version
 python3 experiments/package_bugs.py --bug 2     # one of them
 ```
 
-None of them changes a record from the 33 Synthea documents used for the benchmarks, which contain none of these cases. How often they occur in real documents isn't known. File names are under `src/prototype_2/metadata/` unless the entry says otherwise. On `master` they are under `src/ccda_to_omop/metadata/`, and line numbers differ by a few.
+Number 14 affects the 33 Synthea documents used for the benchmarks. The others don't: those documents contain none of the cases. How often they occur in real documents isn't known. File names are under `src/prototype_2/metadata/` unless the entry says otherwise. On `master` they are under `src/ccda_to_omop/metadata/`, and line numbers differ by a few.
 
 | # | Bug | Effect | Status |
 | --- | --- | --- | --- |
@@ -26,6 +26,7 @@ None of them changes a record from the 33 Synthea documents used for the benchma
 | 11 | Vital signs that aren't measurements are dropped | records lost | open, [#148](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/148) |
 | 12 | Procedures from Results have no source code | source values lost | open, [#149](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/149) |
 | 13 | Text can end up in a numeric column | invalid values | fixed on `master` |
+| 14 | Problems that aren't in the Condition domain are dropped | records lost | open, no issue yet |
 
 ## Records lost
 
@@ -39,9 +40,11 @@ A drug with a local code and an RxNorm translation is dropped.
 
 **11. Vital signs that aren't measurements are dropped.** The only configuration for the section is `MEASUREMENT-from-vital_signs_organizer_observation.py`. The same entry in Results would become an observation or a procedure. This may have been intended.
 
+**14. Problems that aren't in the Condition domain are dropped.** `condition.py` is the only configuration for the Problems section, and it keeps only the Condition domain. In the benchmark documents, 3,060 of 6,114 problems have codes in the Observation domain and are lost: 32 different codes, among them full-time employment, normal pregnancy and reports of violence in the environment. Another 2,917 have codes that aren't in the benchmark's vocabulary, which is incomplete, so the true number may be higher. The same gap as number 11, and the same as [#96](https://github.com/croeder/CCDA_OMOP_Conversion_Package/issues/96) for visits.
+
 ## False records
 
-**3. "Not done" is ignored.** No configuration reads `negationInd`. A procedure, result, vital sign or drug marked as not done or not given becomes a record of one that was.
+**3. "Not done" is ignored.** No configuration reads `negationInd`. A procedure, result, vital sign, drug or problem marked as not done or not given becomes a record of one that was.
 
 **4. Status and mood are checked for some tables only.** A mood other than `EVN` means planned or requested, and a status such as `aborted` means it wasn't finished.
 
@@ -56,6 +59,7 @@ A drug with a local code and an RxNorm translation is dropped.
 | Vital Signs | measurement | no | no |
 | Medications | drug | yes | no |
 | Medications | device | no | no |
+| Problems | condition | no | no |
 
 An `aborted` or planned procedure whose code maps to Procedure is left out, and one whose code maps to Measurement is kept.
 

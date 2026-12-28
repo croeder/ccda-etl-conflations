@@ -1,8 +1,9 @@
-"""A staging layer for four C-CDA sections (Procedures, Results, Vital Signs, Medications): does it give the same OMOP records, and when is it faster?
+"""A staging layer for five C-CDA sections: does it give the same OMOP records, and when is it faster?
 
 "Engineering the missing middle" (doi:10.1093/jamia/ocag193) proposes a staging layer between the
 parser and the vocabulary mapping, and sketches one in its Table 1. This experiment fills in that
-sketch for Procedures, the paper's own example, and for three other sections, and converts them to OMOP in SQL (DuckDB).
+sketch for Procedures, the paper's own example, and for Results, Vital Signs, Medications and
+Problems, and converts them to OMOP in SQL (DuckDB).
 
   compare   convert the documents both ways and compare every field of every record
   time      time both ways, for a first run and for the two kinds of re-run
@@ -29,9 +30,9 @@ import bench_common as bc
 
 # a configuration's path names its section's template
 TEMPLATES = {'procedures': '10.20.22.2.7', 'results': '10.20.22.2.3', 'vital_signs': '10.20.22.2.4',
-             'medications': '10.20.22.2.1'}
+             'medications': '10.20.22.2.1', 'problems': '10.20.22.2.5'}
 CONTEXT = ('person_id', 'provider_id', 'visit_occurrence_id')
-TABLES = ('procedure_occurrence', 'measurement', 'observation', 'device_exposure', 'drug_exposure')
+TABLES = ('procedure_occurrence', 'measurement', 'observation', 'device_exposure', 'drug_exposure', 'condition_occurrence')
 
 
 class Direct:

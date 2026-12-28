@@ -1,4 +1,4 @@
--- A staging layer for the C-CDA Procedures, Results, Vital Signs and Medications sections, after Table 1 of Zhang et al., JAMIA 2026 (doi:10.1093/jamia/ocag193).
+-- A staging layer for five C-CDA sections (Procedures, Results, Vital Signs, Medications, Problems), after Table 1 of Zhang et al., JAMIA 2026 (doi:10.1093/jamia/ocag193).
 --
 -- "paper" marks a column the paper gives as an example. Every other column was added because
 -- converting to OMOP needs it; [Dn] refers to the decision in DECISIONS.md that explains it.
@@ -10,8 +10,8 @@ CREATE OR REPLACE TABLE staging_event (
     start_datetime       TIMESTAMP,   -- paper; the OMOP step can't use it [D4]
     source_format        VARCHAR,     -- paper
     document_id          INTEGER,     -- [D2] the row's document, in staging_document
-    parent_event_id      BIGINT,      -- [D12] the panel or medication an entry belongs to
-    section              VARCHAR,     -- [D2] procedures | devices | results | vital_signs | medications
+    parent_event_id      BIGINT,      -- [D12] the panel, medication or concern an entry belongs to
+    section              VARCHAR,     -- [D2] procedures | devices | results | vital_signs | medications | problems
     entries_optional     BOOLEAN,     -- [D13] the section has the template that lets it hold no entries
     statement            VARCHAR,     -- [D1] procedure | act | observation | organizer (a panel) |
                                       --      substanceAdministration | supply

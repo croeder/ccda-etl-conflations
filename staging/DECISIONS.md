@@ -1,6 +1,6 @@
-# A staging layer for four C-CDA sections: what had to be decided
+# A staging layer for C-CDA: what had to be decided
 
-Zhang et al. ("Engineering the missing middle", [doi:10.1093/jamia/ocag193](https://doi.org/10.1093/jamia/ocag193)) propose a staging layer between parsing and mapping. Their Table 1 gives four kinds of table with example columns. This folder fills that sketch in for four C-CDA sections, far enough to produce the same OMOP records as a direct conversion. Procedures came first, as the paper's own example, then Results, Vital Signs and Medications.
+Zhang et al. ("Engineering the missing middle", [doi:10.1093/jamia/ocag193](https://doi.org/10.1093/jamia/ocag193)) propose a staging layer between parsing and mapping. Their Table 1 gives four kinds of table with example columns. This folder fills that sketch in for five C-CDA sections, far enough to produce the same OMOP records as a direct conversion. Procedures came first, as the paper's own example, then Results, Vital Signs, Medications and Problems.
 
 | File | What it holds |
 | --- | --- |
@@ -64,6 +64,12 @@ The package has one configuration for this section, and it makes only measuremen
 This is the section where the paper's tables fit least well. It needed six more columns on the event, a detail table with three columns beyond the paper's two, and two more kinds of code. One entry can hold others, a supply or a second administration, and the package builds a device record from the inner one's code and the outer one's id and times. So here the link in D12 is needed for the OMOP records, not only kept for its own sake.
 
 Five configurations write `device_exposure`, four of them from this section, and no two choose times in the same way. The SQL for that table is four queries joined together.
+
+## What Problems added
+
+No new columns. A problem is an observation inside a concern, and its code is in its value, not in its `code`, which says only that it is a problem. The SQL has to know that for this section. The concern is staged and nothing is read from it.
+
+For this section alone, the package is faster than the staged code on a first run. Most of these entries aren't in the Condition domain, and the package rejects them after reading one code, where the adapter has to read and store all of each one.
 
 Of the 27 columns in `staging_event`, five are the paper's and 22 were added. `staging_event_code` needed none added. `staging_extension` was not needed.
 

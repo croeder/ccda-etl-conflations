@@ -144,6 +144,31 @@ def panel(body):
             f'<statusCode code="completed"/>{TIMES[1]}{body}</organizer></entry>')
 
 
+def problems():
+    def value(code, more=''):
+        system = f' codeSystem="{SNOMED}"' if code != 'nosystem' else ''
+        return f'<value xsi:type="CD" code="{code}"{system}/>{more}'
+    for code in list(DOMAINS) + ['unmapped', 'nosystem']:
+        for t in TIMES:
+            yield entry('observation', 'm', value=value(code), time=t)
+        for i in IDS:
+            yield entry('observation', 'c', value=value(code), id=i)
+        for mood, s in itertools.product(('EVN', 'INT'), STATUS):
+            yield entry('observation', '', value=value(code), mood=mood, status=s)
+        yield entry('observation', 'c', value=value(code), negated=' negationInd="true"')
+        yield entry('observation', 'c', value=f'<value xsi:type="ST">text</value>' + value(code))
+        yield entry('observation', 'c', value=value(code, value('c')))
+        yield entry('procedure', 'c', value=value(code))
+    yield entry('observation', 'c')
+
+
+def concern(body):
+    """The same entries as problems in one concern, whose own code, status and time must not reach them."""
+    body = body.replace('<entry>', '<entryRelationship>').replace('</entry>', '</entryRelationship>')
+    return (f'<entry><act classCode="ACT" moodCode="EVN"><id root="concern"/><code code="c" codeSystem="{SNOMED}"/>'
+            f'<statusCode code="active"/>{TIMES[1]}{body}</act></entry>')
+
+
 def section(templates, body):
     ids = ''.join(f'<templateId root="2.16.840.1.113883.10.20.22.2.{t}"/>' for t in templates.split())
     return f'<component><section>{ids}{body}</section></component>'
@@ -160,6 +185,9 @@ class SameRecords(unittest.TestCase):
     def setUpClass(cls):
         def body():
             return ''.join(entries())
+        def sick():
+            return ''.join(problems())
+
         def drugs():
             return ''.join(f'<entry>{m}</entry>' for m in medications())
         cls.docs = {'both.xml': document(section('7', body()), section('7.1', body())),
@@ -167,6 +195,9 @@ class SameRecords(unittest.TestCase):
                     'devices.xml': document(section('23', body())), 'results.xml': document(section('3', panel(body())), section('3.1', panel(body()) + panel('')), section('3 3.1', panel(body()))),
                     'mixed.xml': document(section('7 3', body() + panel(body()))),
                     'drugs.xml': document(section('1', drugs()), section('1.1', drugs()), section('1 1.1', drugs())),
+                    'problems.xml': document(section('5', concern(sick())), section('5.1', concern(sick()) + concern('')),
+                                             section('5 5.1', concern(sick())), section('5 7', sick() + concern(sick())),
+                                             section('6', concern(sick()))),
                     'drug_repeats.xml': document(section('1', f'<entry>{medication("x", id="")}</entry>' * 3)),
                     'loose.xml': document(section('3', body())), 'other.xml': document(section('5', panel(body()))),
                     'vitals.xml': document(section('4', panel(body())), section('4.1', panel(body())), section('4 4.1 3', panel(body()))),
@@ -210,11 +241,13 @@ class SameRecords(unittest.TestCase):
         staged = sp.Staged(':memory:', self.direct.to_datetime)
         two = panel(entry('observation', 'm') + entry('procedure', 'p')) + panel(entry('observation', 'o'))
         staged.fill([sp.parse(document(section('3', two), section('7', entry('procedure', 'p')),
-                                      section('4', panel(entry('observation', 'm') + entry('procedure', 'p')))))], [{'person_id': [9]}], ['a.xml'],
+                                      section('4', panel(entry('observation', 'm') + entry('procedure', 'p'))),
+                                      section('5', concern(entry('observation', 'c') + entry('procedure', 'c')))))], [{'person_id': [9]}], ['a.xml'],
                     self.direct.partner)
         rows = staged.db.execute('SELECT event_id, parent_event_id, statement FROM staging_event ORDER BY event_id').fetchall()
         self.assertEqual(rows, [(1, None, 'organizer'), (2, 1, 'observation'), (3, 1, 'procedure'), (4, None, 'organizer'),
-                                (5, 4, 'observation'), (6, None, 'procedure'), (7, None, 'organizer'), (8, 7, 'observation')])
+                                (5, 4, 'observation'), (6, None, 'procedure'), (7, None, 'organizer'), (8, 7, 'observation'),
+                                (9, None, 'act'), (10, 9, 'observation')])
 
 
 if __name__ == '__main__':

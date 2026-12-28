@@ -1,5 +1,5 @@
 """C-CDA to staging: the format-specific parser the paper calls an adapter, for the
-Procedures, Results, Vital Signs and Medications sections.
+Procedures, Results, Vital Signs, Medications and Problems sections.
 
 It reads the same places in the document as the conversion package's configurations for them, and turns
 dates into dates with the package's own function, so a difference in the output comes from the
@@ -8,7 +8,7 @@ design and not from the extraction. It looks up no vocabulary.
 Every entry is read once and kept, whatever its mood, status or code, because which of those
 matter depends on the OMOP table, and that isn't known until the code is mapped. A panel of results
 or vital signs is staged as an event of its own, and each entry in it points to it, and so are the supplies and
-administrations inside a medication.
+administrations inside a medication and the problems inside a concern.
 """
 from lxml import etree
 
@@ -18,15 +18,19 @@ PROCEDURES = ('2.16.840.1.113883.10.20.22.2.7', '2.16.840.1.113883.10.20.22.2.7.
 DEVICES = '2.16.840.1.113883.10.20.22.2.23'
 UDI = '2.16.840.1.113883.3.3719'
 STATEMENTS = {V3 + 'procedure', V3 + 'act', V3 + 'observation'}
-# sections made of panels: their templates, the statements read inside a panel, and the event type
-PANELS = {
-    'results': ({'2.16.840.1.113883.10.20.22.2.3', '2.16.840.1.113883.10.20.22.2.3.1'}, {V3 + 'procedure', V3 + 'observation'}, 'result'),
-    'vital_signs': ({'2.16.840.1.113883.10.20.22.2.4', '2.16.840.1.113883.10.20.22.2.4.1'}, {V3 + 'observation'}, 'vital sign'),
+# sections made of groups: their templates, the group, what wraps its members, the members read, and the event type
+GROUPS = {
+    'results': ({'2.16.840.1.113883.10.20.22.2.3', '2.16.840.1.113883.10.20.22.2.3.1'}, 'organizer', 'component',
+                {V3 + 'procedure', V3 + 'observation'}, 'result'),
+    'vital_signs': ({'2.16.840.1.113883.10.20.22.2.4', '2.16.840.1.113883.10.20.22.2.4.1'}, 'organizer', 'component',
+                    {V3 + 'observation'}, 'vital sign'),
+    'problems': ({'2.16.840.1.113883.10.20.22.2.5', '2.16.840.1.113883.10.20.22.2.5.1'}, 'act', 'entryRelationship',
+                 {V3 + 'observation'}, 'problem'),
 }
 MEDICATIONS, MEDICATIONS_REQUIRED = '2.16.840.1.113883.10.20.22.2.1', '2.16.840.1.113883.10.20.22.2.1.1'
 ADMINISTRATION, SUPPLY = V3 + 'substanceAdministration', V3 + 'supply'
-ALL = ('procedures', *PANELS, 'medications')
-EVENT_TYPES = {'procedures': 'procedure', 'devices': 'procedure', 'medications': 'medication', **{k: v[2] for k, v in PANELS.items()}}
+ALL = ('procedures', *GROUPS, 'medications')
+EVENT_TYPES = {'procedures': 'procedure', 'devices': 'procedure', 'medications': 'medication', **{k: v[-1] for k, v in GROUPS.items()}}
 
 SECTIONS = etree.XPath('./hl7:component/hl7:structuredBody/hl7:component/hl7:section', namespaces=NS)
 DEVICE_CODE = etree.XPath('hl7:participant/hl7:participantRole/hl7:playingDevice/hl7:code', namespaces=NS)
@@ -92,13 +96,13 @@ class Adapter:
                     for e in children(section, 'entry', STATEMENTS):
                         number += 1
                         self.entry(e, kind, number, document_id, patient_id)
-            for kind, (roots, inside, _) in PANELS.items():
+            for kind, (roots, group, wrapper, inside, _) in GROUPS.items():
                 if kind not in self.sections or not templates.intersection(roots):
                     continue
-                for panel in children(section, 'entry', {V3 + 'organizer'}):
+                for g in children(section, 'entry', {V3 + group}):
                     number += 1
-                    parent = self.entry(panel, kind, number, document_id, patient_id)
-                    for e in children(panel, 'component', inside):
+                    parent = self.entry(g, kind, number, document_id, patient_id)
+                    for e in children(g, wrapper, inside):
                         number += 1
                         self.entry(e, kind, number, document_id, patient_id, parent)
             if 'medications' in self.sections and templates.intersection((MEDICATIONS, MEDICATIONS_REQUIRED)):
