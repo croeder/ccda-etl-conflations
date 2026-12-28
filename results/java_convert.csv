@@ -1,0 +1,3 @@
+label,inputs,files,MB,records,repeats,conversion_s,conversion_s_repeats,java_source,timestamp,host,os,cpu,cores,python,package_commit
+"java, extract first",raw_p20_s42_n0.5,33,257.6,128197,3,10.557,10.64;10.38;10.65,as committed,2026-12-28T13:45:30,"Apple M3, 8 cores",Darwin 27.2.0,Apple M3,8,3.14.6,2e4c43f
+"java, domain first",raw_p20_s42_n0.5,33,257.6,128197,3,8.137,7.84;8.17;8.40,as committed,2026-12-28T13:45:30,"Apple M3, 8 cores",Darwin 27.2.0,Apple M3,8,3.14.6,2e4c43f

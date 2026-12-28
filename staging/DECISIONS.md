@@ -9,7 +9,7 @@ Zhang et al. ("Engineering the missing middle", [doi:10.1093/jamia/ocag193](http
 | [to_omop.sql](to_omop.sql) | staging to OMOP in DuckDB: vocabulary, routing, visits, and each OMOP table's rules |
 | [to_omop_spark.sql](to_omop_spark.sql) | the same for Spark, made from the DuckDB version by [to_spark.py](to_spark.py) |
 
-The design follows the paper where the paper says something. Each decision below is one it leaves open. The test for a decision was whether the staged pipeline gives the conversion package's records, value for value: 124,095 of them from the benchmark's 33 documents, and about 24,000 from documents made up to reach the rules those don't.
+The design follows the paper where the paper says something. Each decision below is one it leaves open. The test for a decision was whether the staged pipeline gives the conversion package's records, value for value: 128,197 of them from the benchmark's 33 documents, and about 24,000 from documents made up to reach the rules those don't.
 
 ## The decisions
 
