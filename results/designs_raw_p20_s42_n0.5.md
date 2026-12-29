@@ -8,9 +8,9 @@ Run on December 28, 2026, on an 8-core Apple M3, with the OHDSI vocabulary relea
 | --- | --- | --- | --- | --- |
 | Original Python | A | 84.6 | 2.3 | 82.3 |
 | Original Python | B | 136.1 | 2.3 | 133.8 |
-| Original Python | C | 141.1 | 2.3 | 138.8 |
+| Original Python | C | 141.1, 135.8, 133.5 | 2.3, 2.3, 2.2 | 134.5 |
 | Original Python | D | 462.3 | 2.5 | 459.8 |
-| Original Python | E | 134.8 | 2.4 | 132.4 |
+| Original Python | E | 134.8, 126.6, 126.9 | 2.4, 2.3, 2.2 | 127.1 |
 | Original Python | F | 393.8 | 2.2 | 391.6 |
 | Original Python | G | 117.5 | 2.3 | 115.2 |
 | Polished Python | A | 10.8, 10.0, 10.2 | 2.3, 2.3, 2.2 | 8.1 |

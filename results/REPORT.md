@@ -30,9 +30,9 @@ Stage columns are medians across files of shares from a profiled run; extraction
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Apple M3, 8 cores | A | 177f1be | on | 33 | 257.6 | 8 | 1 | 84.6 | 2.3 | 3.05 | 128197 |
 | Apple M3, 8 cores | B | 177f1be | on | 33 | 257.6 | 8 | 1 | 136.1 | 2.3 | 1.89 | 128197 |
-| Apple M3, 8 cores | C | 177f1be | on | 33 | 257.6 | 8 | 1 | 141.1 | 2.3 | 1.83 | 128197 |
+| Apple M3, 8 cores | C | 177f1be | on | 33 | 257.6 | 8 | 1 | 133.5 | 2.2 | 1.93 | 128197 |
 | Apple M3, 8 cores | D | 177f1be | on | 33 | 257.6 | 8 | 1 | 462.3 | 2.5 | 0.56 | 128197 |
-| Apple M3, 8 cores | E | 177f1be | on | 33 | 257.6 | 8 | 1 | 134.8 | 2.4 | 1.91 | 128197 |
+| Apple M3, 8 cores | E | 177f1be | on | 33 | 257.6 | 8 | 1 | 126.9 | 2.2 | 2.03 | 128197 |
 | Apple M3, 8 cores | F | 177f1be | on | 33 | 257.6 | 8 | 32 | 393.8 | 2.2 | 0.65 | 128197 |
 | Apple M3, 8 cores | G | 177f1be | on | 33 | 257.6 | 8 | 32 | 117.5 | 2.3 | 2.19 | 128197 |
 | Apple M3, 8 cores | A | 2432839 | off | 33 | 257.6 | 8 | 1 | 10.2 | 2.2 | 25.36 | 128197 |
