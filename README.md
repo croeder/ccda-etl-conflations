@@ -112,7 +112,7 @@ The result depends on the vocabulary: a code missing from `CONCEPT.csv` has no d
 
 The times are for a first run, for a re-run with a new vocabulary, and for a re-run after the adapter or the staging tables change. A third pipeline runs the staged one's code with nothing saved, to separate what storing the staging layer saves from what comes of rewriting the package's general code.
 
-`make staged-spark` runs the same adapter and the same rules on Spark, checks that the records match DuckDB's, and times both. `python3 experiments/staged_spark.py time --copies 10` repeats the staging tables to see how the time grows.
+`make staged-spark` runs the same adapter and the same rules on Spark, checks that the records match DuckDB's, and times both. `python3 experiments/staged_spark.py time --copies 10` repeats the staging tables to see how the time grows. [The results for 1, 10 and 40 copies](results/staged_spark_copies_raw_p20_s42_n0.5.md) are for up to 10 GB of XML.
 
 Reproducing the package's records also turned up bugs in the package. [PACKAGE_BUGS.md](PACKAGE_BUGS.md) lists them, and `python3 experiments/package_bugs.py` shows each one.
 
